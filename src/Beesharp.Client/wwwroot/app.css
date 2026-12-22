@@ -3110,7 +3110,7 @@ html:not(.phone) .dock-open { display: none; }
 .workspace-nav svg:not(.app-ico) { width: 17px; height: 17px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linejoin: round; stroke-linecap: round; }
 .app-ico { flex: none; display: inline-block; vertical-align: -0.18em; }
 .workspace-nav .app-ico { width: 17px; height: 17px; }
-.workspace-logo, .boot-logo { aspect-ratio: 1008 / 312; }
+.workspace-logo, .boot-logo { aspect-ratio: 520 / 126; }
 .workspace-logo { display: block; width: min(100%, 148px); }
 .workspace-nav.collapsed .workspace-logo { width: 32px; aspect-ratio: 1; }
 .workspace-nav.collapsed { padding: .75rem .45rem; align-items: center; }

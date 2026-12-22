@@ -1,8 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/beesharp-logo-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="docs/assets/beesharp-logo-light.png" />
-    <img alt="Beesharp" src="docs/assets/beesharp-logo-dark.png" width="340" />
+    <img alt="Beesharp" src="docs/assets/beesharp-logo-light.png" width="340" />
   </picture>
 </p>
 
