@@ -1,0 +1,501 @@
+@* The selected bee of the scenario page (brain 0059): the right-hand column, always there. Its number and outcome, one quiet line, ‹ › to the bee above or below in the bee list,
+   and the tabs Steps / Logs / Calls. A bee in flight updates live and its logs stream (Live mode). Copy buttons copy ALL logs of the bee (user rule, brain 0059). *@
+@using System.Globalization
+@using System.Text
+@implements IAsyncDisposable
+@inject DataModeState DataMode
+@inject ApiRunSource ApiRun
+@inject CallsLinks CallsLink
+@inject LogsLinks LogsPopup
+@inject IJSRuntime JS
+
+@{
+    var s = Snapshot;
+    var hasSteps = Steps.Any;
+    var bee = Bee;
+    var ra = Running;
+    var detail = bee is { } b0 ? s.Store.Detail(b0.Sequence) : null;
+    var elapsedMs = ra is null ? 0 : Math.Max(0, (s.Elapsed - ra.StartedAt) * 1000);
+    var tab = ShownTab();
+    int? seq = bee?.Sequence ?? ra?.Sequence;
+    var logCount = ra is not null ? runningLogs.Count : detail?.Logs.Count ?? 0;
+    var callCount = ra is not null ? ra.Calls.Count(c => !c.Skipped && c.OffsetMs <= elapsedMs) : detail?.Calls.Count ?? 0;
+}
+
+<section class="bp" aria-label="@(seq is { } sq ? "Bee B" + (sq + 1) : "Selected bee")">
+    @if (seq is null)
+    {
+        <p class="bp-hint muted">Pick a bee to see its steps, logs and calls.</p>
+    }
+    else if (bee is { } fb)
+    {
+        <header class="bp-head">
+            <div class="bp-top">
+                <b class="bp-title">
+                    @if (fb.Failed && !fb.Canceled) { <AppIcon Name="dead-bee" Size="24" /> } else { <AppIcon Name="bee" Size="20" /> }
+                    <BeeChip Sequence="fb.Sequence" State="BeeOrder.StateOf(fb.Outcome)" Tint="fb.Tint" />
+                    <span class="bp-state @(fb.Failed ? "bad" : fb.SlowCalls > 0 ? "warn" : "good")"><AppIcon Name="@(fb.Failed ? "fail" : fb.SlowCalls > 0 ? "clock" : "check")" Size="15" />@(fb.Failed ? (fb.Canceled ? "Canceled" : "Failed") : fb.SlowCalls > 0 ? "Slow" : "Ok")</span>
+                </b>
+                @Nav
+            </div>
+            <p class="bp-line">
+                <span class="tnum">@Format.Ms(fb.DurationMs)</span><span class="bp-sep" aria-hidden="true">·</span><span class="tnum">started @Format.Time(fb.StartedAt)</span>
+                @if (hasSteps && fb.Failed && fb.FailedStep >= 0)
+                {
+                    var failRep = fb.FailedRep >= 0 ? fb.FailedRep : (detail is not null ? StepLogic.FailedRep(detail.Calls) : -1);
+                    <span class="bp-sep" aria-hidden="true">·</span>
+                    <button type="button" class="bp-fail" @onclick="() => OnStepFilter.InvokeAsync(fb.FailedStep)" title="Show all bees that failed at this step">failed at @Steps.Name(fb.FailedStep)@((Steps.Times(fb.FailedStep) > 1 || failRep > 0) && failRep >= 0 ? ", " + ScenarioSteps.Ordinal(failRep + 1) + " time" : "")</button>
+                }
+                @if (!fb.Failed && Format.OverTypical(fb.Ratio))
+                {
+                    <span class="bp-sep" aria-hidden="true">·</span>
+                    <button type="button" class="bp-ratio @BeeOrder.Good(fb.Tint)" @onclick="() => showTypicals = !showTypicals" aria-pressed="@Aria.Bool(showTypicals)"
+                            title="Its slowest call took @Format.Times(fb.Ratio) its typical time. Click to @(showTypicals ? "hide" : "show") the typical time of each call">@Format.Times(fb.Ratio) typical</button>
+                }
+            </p>
+            @if (Notes is not null && Notes.TryGetValue(fb.Sequence, out var beeNote) && !string.IsNullOrWhiteSpace(beeNote))
+            {
+                <p class="bee-note" title="Why the assistant picked this bee">@beeNote</p>
+            }
+            @Tabs(detail is not null)
+        </header>
+        @if (fb.Error is not null && !(tab == BeeTab.Steps && fb.FailedStep >= 0)) { <p class="bee-error bad">@fb.Error</p> }
+        <div class="bp-body" @ref="bodyEl" @key="@($"fin-{fb.Sequence}-{tab}")">
+            @if (detail is null)
+            {
+                <p class="muted">The calls and logs of this bee are no longer kept (details of older successful bees are dropped first).</p>
+            }
+            else if (tab == BeeTab.Steps)
+            {
+                <StepList @key="fb.Sequence" Steps="StepLogic.ForBee(Steps, detail.Calls, fb.FailedStep, fb.FailedRep, fb.Error, detail.StepVisits)" Logs="detail.Logs" DefaultExpanded="stepsAllExpanded" ResetKey="stepsExpandVersion" FocusStep="FocusStep" FocusStepVersion="FocusStepVersion" AriaLabel="@("Steps of " + fb.Name)" OnCallClick="OpenEndpoint" />
+            }
+            else if (tab == BeeTab.Logs)
+            {
+                @SharedLogs
+                @if (detail.Logs.Count == 0)
+                {
+                    <div class="sl-console compact @(beeLogWrap ? "wrap" : "nowrap")" role="log" aria-label="Logs of @fb.Name">
+                        <div class="sl-empty" style="padding:.35rem 0">No logs emitted by this bee.</div>
+                    </div>
+                }
+                else
+                {
+                    <div class="sl-console compact @(beeLogWrap ? "wrap" : "nowrap")" role="log" aria-label="Logs of @fb.Name">
+                        @foreach (var log in detail.Logs)
+                        {
+                            <SerilogLine Timestamp="log.Timestamp" Level="@log.Level" Message="@log.Message" Exception="@log.Exception" />
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                @if (!string.IsNullOrEmpty(detail.TraceId))
+                {
+                    @* One trace per bee (brain 0063): every call below carries this trace ID in its traceparent. *@
+                    <div class="trace-id" aria-label="Distributed trace of @fb.Name">
+                        <span class="trace-id-label">Trace</span>
+                        <TraceIdView RunId="@ApiRun.CurrentRunId" Sequence="fb.Sequence" TraceId="@detail.TraceId" Title="@($"Trace shared by all calls of {fb.Name}")" />
+                    </div>
+                }
+                <ol class="calls" aria-label="Calls of @fb.Name">
+                    @foreach (var c in detail.Calls)
+                    {
+                        var call = c;
+                        var callRatio = call.Skipped || call.Failed ? 1 : SlowCallRule.Ratio(call.DurationMs, call.TypicalMs, call.SlowThresholdMs);
+                        var cls = call.Failed ? "bad" : call.Slow ? "warn" : call.Skipped ? "" : BeeOrder.Good(SlowCallRule.Step(callRatio));
+                        <li class="call @cls @(call.Skipped ? "skipped" : "")">
+                            <button type="button" class="call-name call-link" @onclick="() => OpenEndpoint(call)" title="@CallTitle(call)"><span class="cn-head">@Format.CallNameParts(call.Name).Head</span><span class="cn-tail">@Format.CallNameParts(call.Name).Tail</span></button>
+                            <span class="track"><i style="left:@Pct(call.OffsetMs / Math.Max(1, fb.DurationMs))%;width:@(Math.Max(0.8, call.DurationMs / Math.Max(1, fb.DurationMs) * 100).ToString("0.##", CultureInfo.InvariantCulture))%"></i></span>
+                            <span class="call-dur">@(call.Skipped ? "" : Format.Ms(call.DurationMs))</span>
+                            <span class="call-status" title="@(call.TypicalMs is { } tyMs && !call.Skipped ? $"Typical for this call: {Format.Ms(tyMs)}" : call.Error)">@CallStatus(call)</span>
+                            @if (showTypicals && !call.Skipped && (call.TypicalMs is not null || call.SlowThresholdMs is not null))
+                            {
+                                <span class="call-typ muted">@(call.TypicalMs is { } typ ? $"typical {Format.Ms(typ)}" : $"limit {Format.Ms(call.SlowThresholdMs!.Value)}")@(Format.OverTypical(callRatio) ? " · " + Format.Times(callRatio) : "")</span>
+                            }
+                        </li>
+                    }
+                </ol>
+            }
+        </div>
+    }
+    else if (ra is not null)
+    {
+        var denom = Math.Max(1, elapsedMs);
+        <header class="bp-head">
+            <div class="bp-top">
+                <b class="bp-title">
+                    <BeeChip Sequence="ra.Sequence" State="BeeState.Running" />
+                    <span class="bp-state run">Active</span>
+                </b>
+                @Nav
+            </div>
+            <p class="bp-line">
+                <span class="tnum">@Format.Time(elapsedMs / 1000.0)</span><span class="bp-sep" aria-hidden="true">·</span><span class="tnum">started @Format.Time(ra.StartedAt)</span>
+                @if (hasSteps) { <span class="bp-sep" aria-hidden="true">·</span><span title="The step this bee is in now">@StepLogic.PositionOf(Steps, ra, elapsedMs)</span> }
+            </p>
+            @Tabs(true)
+        </header>
+        <div class="bp-body" @ref="bodyEl" @key="@($"run-{ra.Sequence}-{tab}")">
+            @if (tab == BeeTab.Steps)
+            {
+                var nowCall = ra.Calls.LastOrDefault(c => !c.Skipped && c.OffsetMs <= elapsedMs)?.Name;
+                <StepList @key="ra.Sequence" Steps="StepLogic.ForRunning(Steps, ra, elapsedMs)" NowCall="@nowCall" LiveLogs="@(DataMode.IsFakeMode ? null : runningLogs)" DefaultExpanded="stepsAllExpanded" ResetKey="stepsExpandVersion" FocusStep="FocusStep" FocusStepVersion="FocusStepVersion" AriaLabel="@("Steps of " + ra.Name)" OnCallClick="OpenEndpoint" />
+            }
+            else if (tab == BeeTab.Logs)
+            {
+                @SharedLogs
+                @if (DataMode.IsFakeMode)
+                {
+                    <div class="sl-console compact @(beeLogWrap ? "wrap" : "nowrap")" role="log" aria-live="polite" aria-label="Live logs of @ra.Name">
+                        <div class="sl-empty" style="padding:.35rem 0">Live streaming logs are shown in Live mode.</div>
+                    </div>
+                }
+                else if (runningLogs.Count == 0)
+                {
+                    <div class="sl-console compact @(beeLogWrap ? "wrap" : "nowrap")" role="log" aria-live="polite" aria-label="Live logs of @ra.Name">
+                        <div class="sl-empty" style="padding:.35rem 0">Waiting for logs from @ra.Name…</div>
+                    </div>
+                }
+                else
+                {
+                    <div class="sl-console compact @(beeLogWrap ? "wrap" : "nowrap")" role="log" aria-live="polite" aria-label="Live logs of @ra.Name">
+                        @foreach (var log in runningLogs)
+                        {
+                            <SerilogLine Timestamp="log.Timestamp" Level="@log.Level" Message="@log.Message" Exception="@log.Exception" />
+                        }
+                    </div>
+                }
+            }
+            else
+            {
+                <ol class="calls" aria-label="Calls of @ra.Name so far">
+                    @foreach (var call in ra.Calls.Where(c => !c.Skipped && c.OffsetMs <= elapsedMs))
+                    {
+                        var done = call.OffsetMs + call.DurationMs <= elapsedMs;
+                        var cls = !done ? "run" : call.Failed ? "bad" : "good";
+                        var w = (done ? call.DurationMs : elapsedMs - call.OffsetMs) / denom * 100;
+                        <li class="call @cls">
+                            <button type="button" class="call-name call-link" @onclick="() => OpenEndpoint(call)" title="@CallTitle(call)"><span class="cn-head">@Format.CallNameParts(call.Name).Head</span><span class="cn-tail">@Format.CallNameParts(call.Name).Tail</span></button>
+                            <span class="track"><i style="left:@Pct(call.OffsetMs / denom)%;width:@(Math.Max(0.8, w).ToString("0.##", CultureInfo.InvariantCulture))%"></i></span>
+                            <span class="call-dur">@(done ? Format.Ms(call.DurationMs) : "")</span>
+                            <span class="call-status">@(!done ? "running" : call.Failed ? (call.Status?.ToString() ?? (ExecutionResult.IsCanceledError(call.Error) ? "canceled" : "timeout")) : call.Status?.ToString() ?? "")</span>
+                        </li>
+                    }
+                </ol>
+            }
+        </div>
+    }
+</section>
+
+@code {
+
+    [Parameter, EditorRequired] public RunSnapshot Snapshot { get; set; } = default!;
+    [Parameter, EditorRequired] public int Index { get; set; }
+    [Parameter] public ScenarioSteps Steps { get; set; } = ScenarioSteps.None;
+    /// <summary>The selected bee when it has finished.</summary>
+    [Parameter] public BeeRecord? Bee { get; set; }
+    /// <summary>The selected bee while it is in flight (its record replaces it when it finishes).</summary>
+    [Parameter] public RunningBee? Running { get; set; }
+    [Parameter] public bool Selection { get; set; }
+    [Parameter] public IReadOnlyDictionary<int, string>? Notes { get; set; }
+    [Parameter] public Func<int, Task>? EnsureDetail { get; set; }
+    [Parameter] public Func<int, Task>? OpenLogs { get; set; }
+    /// <summary>A call in the Calls tab or the steps was clicked (bee sequence and the call). Set by the Calls page, which then selects it in place; otherwise the click goes to the Calls page.</summary>
+    [Parameter] public EventCallback<(int Sequence, FakeCall Call)> OnCallOpen { get; set; }
+    /// <summary>There is a bee above / below the selected one in the bee list (‹ and ›).</summary>
+    [Parameter] public bool CanPrev { get; set; }
+    [Parameter] public bool CanNext { get; set; }
+    /// <summary>‹ (-1) or › (+1) was clicked.</summary>
+    [Parameter] public EventCallback<int> OnStep { get; set; }
+    /// <summary>"failed at Step" was clicked: filter the list by that step.</summary>
+    [Parameter] public EventCallback<int> OnStepFilter { get; set; }
+
+    /// <summary>The shown tab, from the address (brain 0069: <c>beeTab=logs|calls</c>); the panel follows it when it changes from outside and reports the user's choice through <see cref="TabChanged"/>.</summary>
+    [Parameter] public BeeTab Tab { get; set; }
+    [Parameter] public EventCallback<BeeTab> TabChanged { get; set; }
+    /// <summary>Show ‹ › (where the host has a list to walk); the side panel of the Logs page has none.</summary>
+    [Parameter] public bool ShowNav { get; set; } = true;
+    /// <summary>Show the ⋯ menu ("Open in full log viewer"); off where the panel already sits next to the logs.</summary>
+    [Parameter] public bool ShowMore { get; set; } = true;
+    /// <summary>Step index (0-based) to jump to and expand in the Steps tab.</summary>
+    [Parameter] public int? FocusStep { get; set; }
+    /// <summary>Incremented by the host when a step is clicked so the panel switches to Steps and scrolls to it.</summary>
+    [Parameter] public int FocusStepVersion { get; set; }
+
+    private BeeTab? tab;
+    private BeeTab lastTabParam;
+    private bool showTypicals, beeLogWrap = true, beeMenuOpen, stepsAllExpanded;
+    private int stepsExpandVersion, lastFocusStepVersion, scrolledFocusStepVersion;
+    private ElementReference bodyEl;
+    private readonly List<LiveLogEntryDto> runningLogs = [];
+    private int? runningLogSeq;
+    private long runningLogAfterId;
+    private CancellationTokenSource? runningLogCts;
+    private IJSObjectReference? logScrollMod, followHandle;
+    private (int Seq, BeeTab Tab, bool Live)? followKey, revealKey;
+    private bool disposed;
+    private int? lastSeq;
+
+    /// <summary>Steps first when the scenario has them, otherwise Logs (brain 0059).</summary>
+    private BeeTab ShownTab() => tab is { } t && (t != BeeTab.Steps || Steps.Any) ? t : Steps.Any ? BeeTab.Steps : BeeTab.Logs;
+
+    private void SetTab(BeeTab t)
+    {
+        tab = t;
+        lastTabParam = t;
+        _ = TabChanged.InvokeAsync(t);
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (Tab != lastTabParam) { lastTabParam = Tab; tab = Tab; }
+        if (FocusStepVersion != lastFocusStepVersion)
+        {
+            lastFocusStepVersion = FocusStepVersion;
+            if (Steps.Any && ShownTab() != BeeTab.Steps) SetTab(BeeTab.Steps);
+        }
+        var seq = Bee?.Sequence ?? Running?.Sequence;
+        if (seq != lastSeq) { lastSeq = seq; beeMenuOpen = false; }
+        if (Bee is { } lazy)
+        {
+            if (EnsureDetail is not null) _ = EnsureDetail(lazy.Sequence);
+            else if (!DataMode.IsFakeMode) _ = ApiRun.EnsureBeeDetailLoadedAsync(lazy.Sequence);
+        }
+        SyncLogPoll();
+    }
+
+    private RenderFragment SharedLogs => @<text>
+        @if (!DataMode.IsFakeMode && !Selection && !string.IsNullOrEmpty(ApiRun.CurrentRunId))
+        {
+            <EntryLogs @key="(ApiRun.CurrentRunId, Index, Snapshot.Running)" Entry="Index" StartedUtc="ApiRun.CurrentStartedUtc" Wrap="beeLogWrap" />
+        }
+    </text>;
+
+    private RenderFragment Nav => @<div class="bp-btns">
+        @if (ShowNav)
+        {
+            <button type="button" class="icon-btn" @onclick="() => OnStep.InvokeAsync(-1)" disabled="@(!CanPrev)" aria-label="Previous bee in the list" title="Previous bee in the list">‹</button>
+            <button type="button" class="icon-btn" @onclick="() => OnStep.InvokeAsync(1)" disabled="@(!CanNext)" aria-label="Next bee in the list" title="Next bee in the list">›</button>
+        }
+        @if (ShowMore && (!Selection || OpenLogs is not null))
+        {
+            var open = Bee?.Sequence ?? Running?.Sequence;
+            <div class="dd">
+                <button type="button" class="icon-btn" aria-haspopup="menu" aria-expanded="@Aria.Bool(beeMenuOpen)"
+                        @onclick="() => beeMenuOpen = !beeMenuOpen" aria-label="More bee actions" title="More actions">⋯</button>
+                @if (beeMenuOpen)
+                {
+                    <div class="dd-backdrop" @onclick="() => beeMenuOpen = false"></div>
+                    <div class="dd-menu right" role="menu" aria-label="Bee actions">
+                        <button type="button" class="dd-item" role="menuitem" @onclick="() => { beeMenuOpen = false; if (open is { } o) OpenBeeLogs(o); }">Open in full log viewer</button>
+                    </div>
+                }
+            </div>
+        }
+    </div>;
+
+    /// <summary>The tabs Steps / Logs / Calls with their counts, and on the right what belongs to the tab: expand all (steps), copy all logs and wrap (logs).</summary>
+    private RenderFragment Tabs(bool hasDetail) => @<div class="bp-tabbar">
+        <div class="bp-tabs" role="tablist" aria-label="Bee view">
+            @if (Steps.Any)
+            {
+                <button type="button" role="tab" class="bp-tab @(ShownTab() == BeeTab.Steps ? "on" : "")" aria-selected="@Aria.Bool(ShownTab() == BeeTab.Steps)" @onclick="() => SetTab(BeeTab.Steps)">Steps<span class="n">@Steps.Count</span></button>
+            }
+            <button type="button" role="tab" class="bp-tab @(ShownTab() == BeeTab.Logs ? "on" : "")" aria-selected="@Aria.Bool(ShownTab() == BeeTab.Logs)" @onclick="() => SetTab(BeeTab.Logs)"><text>Logs</text>@if (hasDetail) { <span class="n">@LogCount()</span> }</button>
+            <button type="button" role="tab" class="bp-tab @(ShownTab() == BeeTab.Calls ? "on" : "")" aria-selected="@Aria.Bool(ShownTab() == BeeTab.Calls)" @onclick="() => SetTab(BeeTab.Calls)"><text>Calls</text>@if (hasDetail) { <span class="n">@CallCount()</span> }</button>
+        </div>
+        <span class="spacer"></span>
+        @if (hasDetail && ShownTab() == BeeTab.Steps)
+        {
+            <button type="button" class="btn ghost small bee-toggle-all" @onclick="ToggleAllSteps" title="@(stepsAllExpanded ? "Collapse all step outputs" : "Expand all step outputs")">@(stepsAllExpanded ? "Collapse all" : "Expand all")</button>
+        }
+        @if (hasDetail && ShownTab() != BeeTab.Calls)
+        {
+            <CopyButton GetText="AllLogsText" Disabled="@(LogCount() == 0)" Title="Copy all logs of this bee to the clipboard" />
+        }
+        @if (hasDetail && ShownTab() == BeeTab.Logs)
+        {
+            <WrapToggleButton @bind-Wrapped="beeLogWrap" />
+        }
+    </div>;
+
+    private int LogCount() => Running is not null ? runningLogs.Count : Bee is { } b && Snapshot.Store.Detail(b.Sequence) is { } d ? d.Logs.Count : 0;
+    private int CallCount() => Running is { } r ? r.Calls.Count(c => !c.Skipped && c.OffsetMs <= Math.Max(0, (Snapshot.Elapsed - r.StartedAt) * 1000)) : Bee is { } b && Snapshot.Store.Detail(b.Sequence) is { } d ? d.Calls.Count : 0;
+
+    /// <summary>ALL logs of the bee, one line each, for the clipboard (not only the ones of the shown tab or step).</summary>
+    private string AllLogsText()
+    {
+        if (Running is not null) return string.Join("\n", runningLogs.Select(l => LogText.CopyLine(l.AtSeconds, l.Timestamp, l.Level, l.Message, l.Exception)));
+        return Bee is { } b && Snapshot.Store.Detail(b.Sequence) is { } d ? string.Join("\n", d.Logs.Select(l => LogText.CopyLine(l.AtSeconds, l.Timestamp, l.Level, l.Message, l.Exception))) : "";
+    }
+
+    private static string FormatBeeLogs(IReadOnlyList<FakeLogEntry> logs)
+    {
+        var sb = new StringBuilder(logs.Count * 80);
+        for (var i = 0; i < logs.Count; i++)
+        {
+            if (i > 0) sb.Append('\n');
+            var l = logs[i];
+            sb.Append('[').Append(l.Timestamp.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)).Append("] ")
+              .Append(LogText.Tag(l.Level)).Append(' ').Append(l.Message);
+            if (!string.IsNullOrEmpty(l.Exception)) sb.Append('\n').Append(l.Exception);
+        }
+        return sb.ToString();
+    }
+
+    private static string FormatLiveLogs(IReadOnlyList<LiveLogEntryDto> logs)
+    {
+        var sb = new StringBuilder(logs.Count * 80);
+        for (var i = 0; i < logs.Count; i++)
+        {
+            if (i > 0) sb.Append('\n');
+            var l = logs[i];
+            sb.Append('[').Append(l.Timestamp.ToLocalTime().ToString("HH:mm:ss.fff", CultureInfo.InvariantCulture)).Append("] ")
+              .Append(LogText.Tag(l.Level)).Append(' ').Append(l.Message);
+            if (!string.IsNullOrEmpty(l.Exception)) sb.Append('\n').Append(l.Exception);
+        }
+        return sb.ToString();
+    }
+
+
+    private void ToggleAllSteps() { stepsAllExpanded = !stepsAllExpanded; stepsExpandVersion++; }
+
+    private void OpenBeeLogs(int sequence)
+    {
+        if (OpenLogs is not null) _ = OpenLogs(sequence);
+        else LogsPopup.Show(entry: Index, bee: sequence);
+    }
+
+    /// <summary>A call of the bee was clicked: the Calls page opens on its endpoint with this call selected, and offers the way back to this bee (brain 0070).
+    /// A page that shows the Calls analysis itself (<see cref="OnCallOpen"/>) selects it in place instead.</summary>
+    private void OpenEndpoint(FakeCall call)
+    {
+        var seq = Bee?.Sequence ?? Running?.Sequence;
+        if (seq is null) return;
+        if (OnCallOpen.HasDelegate) { _ = OnCallOpen.InvokeAsync((seq.Value, call)); return; }
+        CallsLink.ShowCall(CallsFilter.None.WithEndpoint(CallKey.EndpointOf(call)).WithEntry(Index),
+            call.Skipped ? null : CallKey.Of(seq.Value, call), new CallsOrigin(Index, seq.Value));
+    }
+
+    private static string Pct(double f) => Math.Clamp(f * 100, 3, 100).ToString("0.#", CultureInfo.InvariantCulture);
+
+    /// <summary>The call's full name (the column cuts long ones in the middle) and URL, and what a click does.</summary>
+    private static string CallTitle(FakeCall c) =>
+        $"{c.Name}{(c.RawUrl is { Length: > 0 } url ? "\n" + url : "")}\nAnalyse all durations of {c.Endpoint ?? c.Name}";
+
+    private static string CallStatus(FakeCall c) =>
+        c.Skipped ? "skipped" : c.Failed ? (c.Status?.ToString() ?? (ExecutionResult.IsCanceledError(c.Error) ? "canceled" : "timeout")) : c.Slow ? "slow" : c.Status?.ToString() ?? "";
+
+    // ----- live logs of a bee in flight (Live mode) -----
+
+    private void SyncLogPoll()
+    {
+        var target = !DataMode.IsFakeMode ? Running?.Sequence : null;
+        if (target == runningLogSeq) return;
+        runningLogCts?.Cancel();
+        runningLogCts?.Dispose();
+        runningLogCts = null;
+        runningLogSeq = target;
+        runningLogs.Clear();
+        runningLogAfterId = 0;
+        if (target is { } seq)
+        {
+            runningLogCts = new CancellationTokenSource();
+            _ = PollLogsAsync(seq, runningLogCts.Token);
+        }
+    }
+
+    private async Task PollLogsAsync(int seq, CancellationToken ct)
+    {
+        await FetchLogsOnceAsync(seq, ct);
+        using var timer = new PeriodicTimer(TimeSpan.FromMilliseconds(350));
+        try
+        {
+            while (await timer.WaitForNextTickAsync(ct))
+                await FetchLogsOnceAsync(seq, ct);
+        }
+        catch (OperationCanceledException) { }
+    }
+
+    private async Task FetchLogsOnceAsync(int seq, CancellationToken ct)
+    {
+        var batch = await ApiRun.FetchLiveLogsAsync(runningLogAfterId, 500, ct, sequence: seq);
+        if (ct.IsCancellationRequested || disposed || runningLogSeq != seq || batch.Count == 0) return;
+        foreach (var item in batch)
+        {
+            runningLogs.Add(item);
+            if (item.Id > runningLogAfterId) runningLogAfterId = item.Id;
+        }
+        try { await InvokeAsync(StateHasChanged); }
+        catch (ObjectDisposedException) { }
+    }
+
+    // ----- scrolling of the column: a bee in flight follows its newest output; a finished one opens at its failed step -----
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var seq = Running?.Sequence ?? Bee?.Sequence;
+        if (seq is null) { await DropFollowAsync(); return; }
+        var live = Running is not null;
+        var t = ShownTab();
+        if (t == BeeTab.Steps && FocusStep is { } fs && FocusStepVersion != scrolledFocusStepVersion)
+        {
+            scrolledFocusStepVersion = FocusStepVersion;
+            try { logScrollMod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./log-scroll.js"); } catch { }
+            if (logScrollMod is not null)
+            {
+                try { await logScrollMod.InvokeVoidAsync("scrollToSelector", bodyEl, $".stp[data-step-index='{fs}']"); } catch { }
+            }
+        }
+        if (live && t == BeeTab.Steps)
+        {
+            var key = (seq.Value, t, true);
+            if (followKey != key)
+            {
+                await DropFollowAsync();
+                followKey = key;
+                try { logScrollMod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./log-scroll.js"); } catch { }
+                if (logScrollMod is not null)
+                {
+                    try { followHandle = await logScrollMod.InvokeAsync<IJSObjectReference>("attach", bodyEl); } catch { }
+                }
+            }
+            else if (followHandle is not null)
+            {
+                try { await followHandle.InvokeVoidAsync("follow"); } catch { }
+            }
+        }
+        else
+        {
+            await DropFollowAsync();
+            if (!live && t == BeeTab.Steps && Bee is { Failed: true } && Snapshot.Store.Detail(seq.Value) is not null && revealKey != (seq.Value, t, false))
+            {
+                revealKey = (seq.Value, t, false);
+                try { logScrollMod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./log-scroll.js"); } catch { }
+                if (logScrollMod is not null)
+                {
+                    try { await logScrollMod.InvokeVoidAsync("scrollToSelector", bodyEl, ".stp.failed"); } catch { }
+                }
+            }
+        }
+    }
+
+    private async Task DropFollowAsync()
+    {
+        followKey = null;
+        if (followHandle is null) return;
+        var h = followHandle;
+        followHandle = null;
+        try { await h.InvokeVoidAsync("dispose"); await h.DisposeAsync(); } catch { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        runningLogCts?.Cancel();
+        runningLogCts?.Dispose();
+        await DropFollowAsync();
+        if (logScrollMod is not null) { try { await logScrollMod.DisposeAsync(); } catch { } }
+    }
+}

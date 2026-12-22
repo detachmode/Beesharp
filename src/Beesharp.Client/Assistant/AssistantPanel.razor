@@ -1,0 +1,312 @@
+@* The harness-agnostic agent bridge side panel (brain 0076, 0049): connects any CLI harness (Antigravity, VS Code, Codex, Cursor, ...)
+   to this browser session over SSE, renders markdown + ViewCards + clickable action buttons, supports mid-turn corrections and cooperative Stop,
+   and lets the agent navigate/highlight semantic domain targets. *@
+@implements IDisposable
+@inject AssistantState Assistant
+@inject IJSRuntime JS
+
+@if (Assistant.Available && Assistant.IsOpen)
+{
+    <aside class="asst @(Assistant.IsExpanded ? "asst-expanded" : "")" aria-label="Agent">
+        <SidebarResizer CssVar="--asst-w" Side="right" Min="300" SidebarSelector=".asst" Label="agent" VarClass="sb-asst" />
+        <header class="asst-head">
+            <span class="asst-title">
+                <i class="asst-dot @(Assistant.Connected ? "on" : "")" aria-hidden="true"></i>
+                <b>@(Assistant.Connected ? (Assistant.AgentLabel ?? "Agent") : "Agent")</b>
+                @if (!Assistant.Connected)
+                {
+                    <span class="asst-sub muted">Disconnected</span>
+                }
+            </span>
+            <span class="spacer"></span>
+            <button type="button" class="asst-head-btn asst-desktop-act @(Assistant.FollowAgent ? "on" : "")"
+                    @onclick="Assistant.ToggleFollowAgent"
+                    aria-pressed="@Aria.Bool(Assistant.FollowAgent)"
+                    title="@(Assistant.FollowAgent ? "Agent navigation moves this browser automatically" : "Agent navigation appears as a clickable jump link")">
+                Follow
+            </button>
+            <button type="button" class="asst-head-btn asst-desktop-act" @onclick="Assistant.NewSessionAsync" title="Start a fresh isolated agent session">New</button>
+            <div class="asst-more-wrap">
+                <button type="button" class="icon-btn asst-more-btn" @onclick="() => menuOpen = !menuOpen"
+                        aria-haspopup="menu" aria-expanded="@Aria.Bool(menuOpen)" aria-label="Agent options" title="Options">
+                    <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                </button>
+                @if (menuOpen)
+                {
+                    <div class="asst-menu" role="menu">
+                        <button type="button" role="menuitemcheckbox" aria-checked="@Aria.Bool(Assistant.FollowAgent)" @onclick="ToggleFollowFromMenu">
+                            <span>Follow agent</span>
+                            <span class="muted">@(Assistant.FollowAgent ? "On" : "Off")</span>
+                        </button>
+                        <button type="button" role="menuitem" @onclick="NewSessionFromMenuAsync">
+                            <span>New session</span>
+                        </button>
+                    </div>
+                }
+            </div>
+            <button type="button" class="icon-btn asst-expand-btn" @onclick="Assistant.ToggleExpanded"
+                    aria-pressed="@Aria.Bool(Assistant.IsExpanded)"
+                    aria-label="@(Assistant.IsExpanded ? "Exit full screen" : "Expand chat to full screen")"
+                    title="@(Assistant.IsExpanded ? "Compact popup" : "Full screen")">
+                @if (Assistant.IsExpanded)
+                {
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="4 14 10 14 10 20"/><polyline points="20 10 14 10 14 4"/><line x1="14" y1="10" x2="21" y2="3"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                }
+                else
+                {
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                }
+            </button>
+            <button type="button" class="icon-btn" @onclick="Assistant.Close" aria-label="Close the agent panel" title="Close">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+        </header>
+
+        <div class="asst-scroll" @ref="scroller" role="log" aria-live="polite" aria-label="Conversation">
+            @if (!Assistant.Connected && Assistant.Entries.Count == 0)
+            {
+                <div class="asst-empty">
+                    <p><b>Connect your coding harness</b></p>
+                    <p class="muted">Run this in Antigravity, VS Code, Codex, or any terminal to connect your agent to this browser session:</p>
+                    <div class="asst-connect-box">
+                        <code>@Assistant.ConnectCommand</code>
+                        <CopyButton GetText="@(() => Assistant.ConnectCommand)" Title="Copy command" />
+                    </div>
+                    <p class="muted asst-hint">Then run <code>beesharp agent wait</code> in your harness so your browser clicks and questions reach the agent live.</p>
+                </div>
+            }
+            else if (Assistant.Entries.Count == 0)
+            {
+                <div class="asst-empty">
+                    <p class="muted">Ask about the run, bees, calls, traces, or tell your agent what to inspect or fix.</p>
+                    <div class="asst-suggest">
+                        <button type="button" class="chip" @onclick='() => SendAsync("How did the last run go?")'>How did the last run go?</button>
+                        <button type="button" class="chip" @onclick='() => SendAsync("Which endpoints have slow calls?")'>Which endpoints have slow calls?</button>
+                        <button type="button" class="chip" @onclick='() => SendAsync("Show the failed bees on a timeline.")'>Show failed bees on a timeline</button>
+                        <button type="button" class="chip" @onclick='() => SendAsync("Walk me through what went wrong.")'>Walk me through what went wrong</button>
+                    </div>
+                </div>
+            }
+
+            @for (var i = 0; i < Assistant.Entries.Count; i++)
+            {
+                var entry = Assistant.Entries[i];
+                @if (entry.FromUser)
+                {
+                    <div class="asst-user">@entry.Text</div>
+                }
+                else
+                {
+                    <div class="asst-answer">
+                        @foreach (var item in entry.Items)
+                        {
+                            @if (item is { Type: AssistantItemTypes.Text } t)
+                            {
+                                <MarkdownBlock Text="@t.Text" />
+                            }
+                            else if (item is { Type: AssistantItemTypes.View, View: { } view })
+                            {
+                                <ViewCard View="view" />
+                            }
+                        }
+                        @if (entry.JumpUrl is { } jumpUrl)
+                        {
+                            <div class="asst-actions">
+                                <button type="button" class="chip asst-action-btn" @onclick="() => Assistant.JumpToAsync(jumpUrl)">↗ Jump to /@jumpUrl</button>
+                            </div>
+                        }
+                        @if (entry.Buttons is { Count: > 0 } buttons)
+                        {
+                            <div class="asst-actions">
+                                @foreach (var btn in buttons)
+                                {
+                                    var b = btn;
+                                    <button type="button" class="chip asst-action-btn" @onclick="() => Assistant.SendActionAsync(b)" disabled="@(!Assistant.Connected)">@b.Label</button>
+                                }
+                            </div>
+                        }
+                        @if (entry.Error is not null)
+                        {
+                            <p class="asst-error bad" role="alert">@entry.Error</p>
+                        }
+                        @if (entry.Changed is { Count: > 0 })
+                        {
+                            <p class="asst-changed muted">
+                                Changed:
+                                @foreach (var area in entry.Changed)
+                                {
+                                    var a = area;
+                                    <button type="button" class="link-btn" @onclick="() => Assistant.OpenLinkAsync(AreaLink(a))" title="Open @AreaName(a)">@AreaName(a)</button>
+                                }
+                            </p>
+                        }
+                    </div>
+                }
+            }
+            @if (Assistant.Busy)
+            {
+                <div class="asst-thinking" role="status">
+                    <span class="asst-progress-text">@(Assistant.ProgressText ?? "Waiting for agent…")</span>
+                </div>
+            }
+        </div>
+
+        <footer class="asst-composer">
+            <div class="asst-composer-box">
+                <textarea @ref="composer" rows="1"
+                          placeholder="@(Assistant.Connected ? (Assistant.Busy ? "Add a follow-up…" : "Ask your agent…") : "Connect your harness CLI…")"
+                          aria-label="Message"
+                          @bind="draft" @bind:event="oninput"
+                          disabled="@(!Assistant.Connected)"></textarea>
+                @if (Assistant.Busy && string.IsNullOrWhiteSpace(draft))
+                {
+                    <button type="button" class="btn danger small asst-stop" @onclick="Assistant.StopAsync" title="Stop current turn">Stop</button>
+                }
+                else
+                {
+                    @if (Assistant.Busy)
+                    {
+                        <button type="button" class="icon-btn asst-stop-ico" @onclick="Assistant.StopAsync" aria-label="Stop current turn" title="Stop current turn">
+                            <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="2.5"/></svg>
+                        </button>
+                    }
+                    <button type="button" class="btn primary small asst-send" @onclick="SendDraftAsync" disabled="@(!Assistant.Connected || string.IsNullOrWhiteSpace(draft))" title="Send (Enter)">
+                        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                    </button>
+                }
+            </div>
+        </footer>
+    </aside>
+}
+
+@code {
+    private ElementReference scroller, composer;
+    private string draft = "";
+    private IJSObjectReference? module;
+    private IJSObjectReference? handle;
+    private DotNetObjectReference<AssistantPanel>? self;
+    private bool wasOpen, scrollNext, menuOpen;
+    private int lastCount = -1;
+    private bool lastBusy;
+
+    private void ToggleFollowFromMenu()
+    {
+        menuOpen = false;
+        Assistant.ToggleFollowAgent();
+    }
+
+    private async Task NewSessionFromMenuAsync()
+    {
+        menuOpen = false;
+        await Assistant.NewSessionAsync();
+    }
+
+    protected override void OnInitialized() => Assistant.Changed += OnChanged;
+
+    private void OnChanged()
+    {
+        try { _ = InvokeAsync(StateHasChanged); }
+        catch (ObjectDisposedException) { }
+    }
+
+    private static ChipLinkDto AreaLink(string area) => area switch
+    {
+        ChangedAreas.Plan or ChangedAreas.Presets => new("editor"),
+        ChangedAreas.Environments => new("environments"),
+        ChangedAreas.Scripts or ChangedAreas.Preflights => new("scripts"),
+        _ => new("run"),
+    };
+
+    private static string AreaName(string area) => area switch
+    {
+        ChangedAreas.Plan => "plan",
+        ChangedAreas.Presets => "presets",
+        ChangedAreas.Environments => "environments",
+        ChangedAreas.Scripts => "scripts",
+        ChangedAreas.Preflights => "preflights",
+        ChangedAreas.Run => "run",
+        _ => area,
+    };
+
+    private Task SendAsync(string text) => Assistant.SendAsync(text);
+
+    private async Task SendDraftAsync()
+    {
+        var text = draft;
+        if (string.IsNullOrWhiteSpace(text) || !Assistant.Connected) return;
+        draft = "";
+        await Assistant.SendAsync(text);
+    }
+
+    [JSInvokable]
+    public async Task OnEnter() => await InvokeAsync(SendDraftAsync);
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        var isOpen = Assistant.Available && Assistant.IsOpen;
+        if (isOpen && !wasOpen)
+        {
+            if (module is null)
+            {
+                try { module = await JS.InvokeAsync<IJSObjectReference>("import", "./assistant.js"); }
+                catch (JSDisconnectedException) { }
+                catch (ObjectDisposedException) { }
+                catch (InvalidOperationException) { }
+            }
+            if (module is not null)
+            {
+                self ??= DotNetObjectReference.Create(this);
+                try { handle = await module.InvokeAsync<IJSObjectReference>("attach", composer, self); }
+                catch (JSDisconnectedException) { }
+                catch (ObjectDisposedException) { }
+                catch (InvalidOperationException) { }
+                if (handle is not null && Assistant.Connected)
+                {
+                    try { await handle.InvokeVoidAsync("focus"); }
+                    catch (JSDisconnectedException) { }
+                    catch (ObjectDisposedException) { }
+                    catch (InvalidOperationException) { }
+                }
+                scrollNext = true;
+            }
+        }
+        else if (!isOpen && wasOpen && handle is not null)
+        {
+            var old = handle;
+            handle = null;
+            try { await old.InvokeVoidAsync("dispose"); }
+            catch (JSDisconnectedException) { }
+            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
+            try { await old.DisposeAsync(); }
+            catch (JSDisconnectedException) { }
+            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
+        }
+        wasOpen = isOpen;
+
+        if (isOpen && module is not null && (scrollNext || lastCount != Assistant.Entries.Count || lastBusy != Assistant.Busy))
+        {
+            lastCount = Assistant.Entries.Count;
+            lastBusy = Assistant.Busy;
+            scrollNext = false;
+            try { await module.InvokeVoidAsync("scrollToEnd", scroller); }
+            catch (JSDisconnectedException) { }
+            catch (ObjectDisposedException) { }
+            catch (InvalidOperationException) { }
+            if (handle is not null)
+            {
+                try { await handle.InvokeVoidAsync("resize"); }
+                catch (JSDisconnectedException) { }
+                catch (ObjectDisposedException) { }
+                catch (InvalidOperationException) { }
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        Assistant.Changed -= OnChanged;
+        self?.Dispose();
+    }
+}

@@ -1,0 +1,172 @@
+@* The steps of a scenario at a glance (brain 0056): where the bees of a run got to. Shown on the overview card (Compact) and at the top of the
+   scenario page, always open, so the steps are the first thing you see. Every count drills down (brain 0029): a failed count opens the bees
+   that failed at that step, an active count the bees in flight there.
+   The step list (user's choice): per step the bees there right now and the bees that failed there, then the bees that finished all steps.
+   Any number of steps (brain 0056): past a few steps the steps between the first and the last fold into fixed groups by position (brain 0071); a group keeps the
+   sum of its steps' Now and Failed counts and opens on click, so the rows never change while a run goes. Debug URL "?stepcount=1,8,24". *@
+@{
+    var n = Steps.Count;
+    var failed = new int[n];
+    var flight = new int[n];
+    for (var i = 0; i < n; i++)
+    {
+        failed[i] = i < FailedPer.Count ? FailedPer[i] : 0;
+        flight[i] = InFlightPer is not null && i < InFlightPer.Count ? InFlightPer[i] : 0;
+    }
+    // Bees that reached a step: every finished bee, minus those that failed at an earlier step. Bees in flight are counted at their step.
+    var reached = new int[n];
+    var before = 0;
+    for (var i = 0; i < n; i++) { reached[i] = Math.Max(0, Finished - before); before += failed[i]; }
+    var passedAll = Math.Max(0, Finished - before);
+    var items = Items(n, Compact ? 6 : 10);
+}
+
+@if (n > 0)
+{
+        @* The step list: per step, the bees there right now (while the run goes) and the bees that failed there; the last line counts the bees
+           that finished every step. Zero is a quiet dash, so the numbers that matter stand out. *@
+        <div class="sls @(Compact ? "compact" : "") @(Live ? "live" : "")" role="table" aria-label="@AriaLabel">
+            <div class="sls-row sls-headrow" role="row">
+                <span class="sls-no" role="columnheader"></span>
+                <span class="sls-name" role="columnheader">@if (!Compact) { <span>Step</span> }</span>
+                @if (Live) { <span class="sls-col run" role="columnheader"><HexBadge Kind="spin" Size="15" />Now</span> }
+                @* A neutral heading: red is only for real failures, so a scenario without failures says "Failed 0" in grey. *@
+                <span class="sls-col" role="columnheader">@(before == 0 ? "Failed 0" : "Failed")</span>
+            </div>
+            @foreach (var item in items)
+            {
+                var st = item.From;
+                if (item.IsGroup)
+                {
+                    var grp = item;
+                    var gFlight = 0; var gFailed = 0;
+                    for (var k = grp.From; k <= grp.To; k++) { gFlight += flight[k]; gFailed += failed[k]; }
+                    <div class="sls-row grp @(gFlight > 0 ? "has-run" : "") @(gFailed > 0 ? "has-bad" : "")" role="row">
+                        <span class="sls-no" aria-hidden="true">⋯</span>
+                        <button type="button" class="sls-name sls-grp" role="cell" @onclick="() => Expand(grp.From)" @onclick:stopPropagation="true" title="@GroupTitle(grp)">
+                            Steps @(grp.From + 1)–@(grp.To + 1) <small>@(grp.Count) steps</small>
+                        </button>
+                        @* The folded steps keep their counts (brain 0071): bees moving in and out never unfold the group, the height stays. A count opens the group, where each step's count opens its bees. *@
+                        @if (Live)
+                        {
+                            @if (gFlight > 0)
+                            {
+                                <button type="button" class="sls-col sls-num run" role="cell" @onclick="() => Expand(grp.From)" @onclick:stopPropagation="true"
+                                        title="@Format.Plural(gFlight, "bee is", "bees are") in steps @(grp.From + 1)–@(grp.To + 1) right now: show the steps">@Format.Num(gFlight)</button>
+                            }
+                            else { <span class="sls-col zero" role="cell">–</span> }
+                        }
+                        @if (gFailed > 0)
+                        {
+                            <button type="button" class="sls-col sls-num bad" role="cell" @onclick="() => Expand(grp.From)" @onclick:stopPropagation="true"
+                                    title="@Format.Plural(gFailed, "bee", "bees") failed in steps @(grp.From + 1)–@(grp.To + 1): show the steps">@Format.Num(gFailed)</button>
+                        }
+                        else { <span class="sls-col zero" role="cell">–</span> }
+                    </div>
+                    continue;
+                }
+                var on = Selected == st;
+                <div class="sls-row @(flight[st] > 0 ? "has-run" : "") @(failed[st] > 0 ? "has-bad" : "") @(on ? "on" : "")" role="row">
+                    <span class="sls-no" aria-hidden="true">@(st + 1)</span>
+                    @if (OnSelect.HasDelegate)
+                    {
+                        @* The name jumps to and expands this step in the selected bee; the counts filter the bee list. *@
+                        <button type="button" class="sls-name sls-link" role="cell" @onclick="() => OnSelect.InvokeAsync(st)" @onclick:stopPropagation="true"
+                                title="Show @Steps.Name(st) in the selected bee">@Steps.Name(st)@if (Steps.Times(st) > 1) { <small>×@Steps.Times(st)</small> }</button>
+                    }
+                    else if (OnLogs.HasDelegate)
+                    {
+                        @* The name opens the logs of this step (every step has them, also one nobody failed at): the counts open the bees. *@
+                        <button type="button" class="sls-name sls-link" role="cell" @onclick="() => OnLogs.InvokeAsync(st)" @onclick:stopPropagation="true"
+                                title="Open the logs of the step @Steps.Name(st)">@Steps.Name(st)@if (Steps.Times(st) > 1) { <small>×@Steps.Times(st)</small> }</button>
+                    }
+                    else
+                    {
+                        <span class="sls-name" role="cell" title="@Steps.Name(st)">@Steps.Name(st)@if (Steps.Times(st) > 1) { <small>×@Steps.Times(st)</small> }</span>
+                    }
+                    @if (Live)
+                    {
+                        @if (flight[st] > 0)
+                        {
+                            <button type="button" class="sls-col sls-num run @(on && SelectedInFlight ? "on" : "")" role="cell" @onclick="() => OnInFlight.InvokeAsync(st)" @onclick:stopPropagation="true"
+                                    title="@Format.Plural(flight[st], "bee is", "bees are") at @Steps.Name(st) right now: show them">@Format.Num(flight[st])</button>
+                        }
+                        else { <span class="sls-col zero" role="cell">–</span> }
+                    }
+                    @if (failed[st] > 0)
+                    {
+                        <button type="button" class="sls-col sls-num bad @(on && !SelectedInFlight ? "on" : "")" role="cell" @onclick="() => OnFailed.InvokeAsync(st)" @onclick:stopPropagation="true"
+                                title="@Format.Plural(failed[st], "bee", "bees") failed at @Steps.Name(st): show them">@Format.Num(failed[st])</button>
+                    }
+                    else { <span class="sls-col zero" role="cell">–</span> }
+                </div>
+            }
+            <div class="sls-row end" role="row">
+                <span class="sls-no" aria-hidden="true">✓</span>
+                <span class="sls-name" role="cell">Finished all steps</span>
+                @if (Live) { <span class="sls-col" role="cell"></span> }
+                <span class="sls-col sls-done @(passedAll > 0 ? "" : "zero")" role="cell" title="Bees that went through every step">@(passedAll > 0 ? Format.Num(passedAll) : "–")</span>
+            </div>
+        </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public ScenarioSteps Steps { get; set; } = ScenarioSteps.None;
+    [Parameter, EditorRequired] public IReadOnlyList<int> FailedPer { get; set; } = [];
+    [Parameter] public IReadOnlyList<int>? InFlightPer { get; set; }
+    /// <summary>Finished bees of the entry (to count the bees that finished all steps).</summary>
+    [Parameter] public int Finished { get; set; }
+    /// <summary>The small form on the overview card.</summary>
+    [Parameter] public bool Compact { get; set; }
+    /// <summary>The step the scenario page filters by, if any.</summary>
+    [Parameter] public int? Selected { get; set; }
+    [Parameter] public bool SelectedInFlight { get; set; }
+    [Parameter] public EventCallback<int> OnFailed { get; set; }
+    [Parameter] public EventCallback<int> OnInFlight { get; set; }
+    /// <summary>The step's name was clicked on the scenario page: jump to and expand that step in the selected bee.</summary>
+    [Parameter] public EventCallback<int> OnSelect { get; set; }
+    /// <summary>The step's name was clicked (e.g. overview card): show the logs of that step.</summary>
+    [Parameter] public EventCallback<int> OnLogs { get; set; }
+    [Parameter] public string AriaLabel { get; set; } = "Steps";
+    /// <summary>The run is going: show the "Now" column with the bees at each step right now.</summary>
+    [Parameter] public bool Live { get; set; }
+
+    private readonly HashSet<int> expanded = [];
+
+    /// <summary>One shown item: a single step, or a run of quiet steps folded into one (<see cref="IsGroup"/>).</summary>
+    private readonly record struct Item(int From, int To)
+    {
+        public bool IsGroup => To > From;
+        public int Count => To - From + 1;
+    }
+
+    /// <summary>
+    /// All steps when they fit (<paramref name="max"/>). Otherwise the first and the last step show and the steps between are cut into
+    /// <c>max - 2</c> even groups by position only, never by activity (brain 0071): bees in flight or failures appearing never add or remove a row,
+    /// the card keeps its height while a run goes. A group the user opened (or that holds the selected step) shows its steps.
+    /// </summary>
+    private List<Item> Items(int n, int max)
+    {
+        var list = new List<Item>(Math.Min(n, max));
+        if (n <= max) { for (var i = 0; i < n; i++) list.Add(new Item(i, i)); return list; }
+        list.Add(new Item(0, 0));
+        var middle = n - 2;
+        var slots = Math.Max(1, max - 2);
+        var at = 1;
+        for (var g = 0; g < slots && at <= n - 2; g++)
+        {
+            var size = middle / slots + (g < middle % slots ? 1 : 0);
+            var to = at + size - 1;
+            if (size > 1 && !expanded.Contains(at) && (Selected is not { } sel || sel < at || sel > to)) list.Add(new Item(at, to));
+            else for (var i = at; i <= to; i++) list.Add(new Item(i, i));
+            at = to + 1;
+        }
+        list.Add(new Item(n - 1, n - 1));
+        return list;
+    }
+
+    private void Expand(int from) => expanded.Add(from);
+
+    private string GroupTitle(Item g) => string.Join(" → ", Enumerable.Range(g.From, g.Count).Select(Steps.Name)) + " (click to show)";
+
+}

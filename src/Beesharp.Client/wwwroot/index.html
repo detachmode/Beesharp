@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <title>Beesharp — Load Testing Dashboard</title>
+    <!-- No stale builds (brain 0025). GitHub Pages sends its own headers; these metas are best effort. -->
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <base href="/" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+        // Phone layouts (brain 0059): up to 760 px wide, or a phone turned sideways (touch and at most 500 px high). The class "phone" on <html> switches the CSS;
+        // "kb" is set while a text field has the keyboard, so the fixed bars do not float above it.
+        (() => {
+            const q = matchMedia('(max-width: 760px), (pointer: coarse) and (max-height: 500px)');
+            const apply = () => document.documentElement.classList.toggle('phone', q.matches);
+            apply();
+            window.showSpanDetails = () => {
+                const panel = document.getElementById('span-details');
+                panel?.querySelector('.tx-close')?.focus({ preventScroll: true });
+                panel?.querySelector('.tx-pop-actions')?.scrollIntoView({ block: 'nearest' });
+            };
+            window.revealSearchHit = id => document.getElementById(id)?.scrollIntoView({block:'nearest'});
+            window.revealTraceSpan = () => {
+                const list = document.querySelector('.tx-list');
+                const row = list?.querySelector('.picked');
+                if (!row) return;
+                const head = list.querySelector('.tx-head').getBoundingClientRect();
+                const bounds = row.getBoundingClientRect();
+                const bottom = list.getBoundingClientRect().bottom;
+                if (bounds.top < head.bottom || bounds.bottom > bottom)
+                    list.scrollTop += bounds.top - head.bottom - (bottom - head.bottom - bounds.height) / 2;
+            };
+            window.revealSavedTrace = () => {
+                const list = document.querySelector('.tx-results');
+                const row = list?.querySelector('[aria-pressed=true]');
+                if (!row) return;
+                const offset = row.getBoundingClientRect().top - list.getBoundingClientRect().top;
+                if (offset < 0 || offset + row.offsetHeight > list.clientHeight)
+                    list.scrollTop += offset - (list.clientHeight - row.offsetHeight) / 2;
+            };
+            window.beesharpPhone = {
+                is: () => q.matches,
+                listen: ref => q.addEventListener('change', e => { apply(); ref.invokeMethodAsync('OnChanged', e.matches); }),
+                vp: () => [window.innerWidth, window.innerHeight],
+                rect: sel => {
+                    const el = document.querySelector(sel);
+                    if (!el) return null;
+                    const r = el.getBoundingClientRect();
+                    return [window.innerWidth, window.innerHeight, r.left, r.top, r.right, r.bottom];
+                },
+            };
+            // The top bar's compact form (up to 1000 px, app.css): the mode menu is rendered once, under the desktop button or as the compact bar's menu.
+            const c = matchMedia('(max-width: 1000px)');
+            window.beesharpCompact = {
+                is: () => c.matches,
+                listen: ref => c.addEventListener('change', e => ref.invokeMethodAsync('OnCompactChanged', e.matches)),
+            };
+            const isText = t => t && (t.tagName === 'TEXTAREA' || (t.tagName === 'INPUT' && !['range', 'checkbox', 'radio', 'button', 'submit'].includes(t.type)) || t.isContentEditable);
+            document.addEventListener('focusin', e => { if (isText(e.target)) document.documentElement.classList.add('kb'); });
+            document.addEventListener('focusout', () => document.documentElement.classList.remove('kb'));
+            try {
+                const sb = JSON.parse(localStorage.getItem('beesharp.sidebars') || '{}');
+                for (const [k, v] of Object.entries(sb)) {
+                    if (k.startsWith('--') && typeof v === 'number' && Number.isFinite(v) && v > 0)
+                        document.documentElement.style.setProperty(k, Math.round(v) + 'px');
+                }
+            } catch { }
+        })();
+    </script>
+    <script type="importmap"></script>
+    <script type="module">import "./scenario-description.js"</script>
+    <link rel="stylesheet" href="app.css" />
+    <link rel="icon" href="beesharp.svg" type="image/svg+xml" />
+</head>
+
+<body>
+    <div id="app">
+        <div class="boot" id="boot-splash">
+            <img src="beesharp.svg#wordmark" alt="Beesharp" class="boot-logo" />
+            <div class="boot-sub" id="boot-status">Loading…</div>
+            <div class="boot-err" id="boot-error" hidden role="alert">
+                <div class="boot-err-msg" id="boot-error-msg"></div>
+                <div class="boot-err-hint">If the server was rebuilt, restart it and hard-reload. Check the browser console for details.</div>
+                <button type="button" class="btn primary small" onclick="location.reload()">Reload</button>
+            </div>
+        </div>
+    </div>
+    <div id="blazor-error-ui" role="alert">
+        <span>An unhandled error occurred.</span>
+        <a href="" class="reload" onclick="location.reload(); return false;">Reload</a>
+        <button type="button" class="dismiss" aria-label="Dismiss" onclick="document.getElementById('blazor-error-ui').style.display='none'">✕</button>
+    </div>
+    <script>
+        (() => {
+            // Surface boot failures (404 framework assets, stale server manifest, WASM errors) instead of hanging on "Loading…".
+            let bootFailed = false;
+            const showBootError = (msg, isTimeout) => {
+                const splash = document.getElementById('boot-splash');
+                if (!splash) return; // Blazor already mounted.
+                if (bootFailed && isTimeout) return;
+                if (!isTimeout) bootFailed = true;
+                splash.classList.add('failed');
+                const status = document.getElementById('boot-status');
+                const box = document.getElementById('boot-error');
+                const text = document.getElementById('boot-error-msg');
+                if (status) status.textContent = isTimeout ? 'Taking longer than expected…' : 'Failed to load';
+                if (text) text.textContent = msg || 'Unknown error while starting the app.';
+                if (box) box.hidden = false;
+            };
+            window.__beesharpBootError = showBootError;
+
+            const onError = e => {
+                if (!document.getElementById('boot-splash')) { cleanup(); return; }
+                const target = e.target;
+                if (target && (target.tagName === 'SCRIPT' || target.tagName === 'LINK')) {
+                    const url = target.src || target.href || 'required asset';
+                    showBootError(`Failed to load ${url}`);
+                    return;
+                }
+                if (e.message) showBootError(e.message);
+            };
+            const onRejection = e => {
+                if (!document.getElementById('boot-splash')) { cleanup(); return; }
+                const r = e.reason;
+                const msg = r instanceof Error ? r.message : (typeof r === 'string' ? r : String(r || 'Unhandled promise rejection'));
+                showBootError(msg);
+            };
+            const timer = setTimeout(() => {
+                if (!document.getElementById('boot-splash')) { cleanup(); return; }
+                showBootError('The app has not finished loading after 15 seconds.', true);
+            }, 15000);
+            const cleanup = () => {
+                window.removeEventListener('error', onError, true);
+                window.removeEventListener('unhandledrejection', onRejection);
+                clearTimeout(timer);
+            };
+            window.addEventListener('error', onError, true);
+            window.addEventListener('unhandledrejection', onRejection);
+        })();
+
+        (() => {
+            // 1. Blur text/number inputs when touching a range slider so the mobile keyboard stays closed.
+            document.addEventListener('pointerdown', e => {
+                if (e.target && e.target.tagName === 'INPUT' && e.target.type === 'range') {
+                    const a = document.activeElement;
+                    if (a && a !== e.target && (a.tagName === 'INPUT' || a.tagName === 'TEXTAREA')) a.blur();
+                }
+            }, { passive: true, capture: true });
+
+            // 2. Prevent accidental slider changes when starting a vertical scroll on a range slider on touch devices.
+            let activeRange = null;
+            document.addEventListener('touchstart', e => {
+                const t = e.target;
+                if (!t || t.tagName !== 'INPUT' || t.type !== 'range' || e.touches.length !== 1) { activeRange = null; return; }
+                const touch = e.touches[0];
+                activeRange = { el: t, startVal: t.value, x: touch.clientX, y: touch.clientY, decided: false, scrolling: false };
+            }, { passive: true, capture: true });
+
+            document.addEventListener('touchmove', e => {
+                if (!activeRange || e.touches.length !== 1) return;
+                const touch = e.touches[0];
+                const dx = Math.abs(touch.clientX - activeRange.x);
+                const dy = Math.abs(touch.clientY - activeRange.y);
+                if (!activeRange.decided && (dx > 6 || dy > 6)) {
+                    activeRange.decided = true;
+                    if (dy > dx) activeRange.scrolling = true;
+                }
+                if (activeRange.scrolling && activeRange.el.value !== activeRange.startVal) {
+                    activeRange.el.value = activeRange.startVal;
+                    activeRange.el.dispatchEvent(new Event('input', { bubbles: true }));
+                }
+            }, { passive: true, capture: true });
+
+            const finishTouch = () => {
+                if (!activeRange) return;
+                const r = activeRange;
+                activeRange = null;
+                if (r.scrolling && r.el.value !== r.startVal) {
+                    r.el.value = r.startVal;
+                    r.el.dispatchEvent(new Event('input', { bubbles: true }));
+                    r.el.dispatchEvent(new Event('change', { bubbles: true }));
+                }
+            };
+            document.addEventListener('touchend', finishTouch, { passive: true, capture: true });
+            document.addEventListener('touchcancel', finishTouch, { passive: true, capture: true });
+        })();
+    </script>
+    <script src="_framework/blazor.webassembly#[.{fingerprint}].js" onerror="window.__beesharpBootError && window.__beesharpBootError('Failed to load _framework/blazor.webassembly.js')"></script>
+</body>
+
+</html>

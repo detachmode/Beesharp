@@ -1,0 +1,30 @@
+@if (!string.IsNullOrWhiteSpace(Text))
+{
+    @if (Popup)
+    {
+        <button type="button" class="icon-btn sm" popovertarget="@id" title="Scenario description" aria-label="Scenario description">
+            <svg class="yt-ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-9v.5" /></svg>
+        </button>
+        <section id="@id" popover="auto" class="scenario-about" aria-label="Scenario description">
+            <header>Scenario description
+                <button type="button" class="icon-btn sm" aria-label="Close description" popovertarget="@id" popovertargetaction="hide">×</button>
+            </header>
+            <MarkdownBlock Text="@Text" />
+        </section>
+    }
+    else
+    {
+        <scenario-description @key="Text" class="scenario-description" aria-label="Scenario description">
+            <div class="description-copy" id="@id">
+                <MarkdownBlock Text="@Text" />
+            </div>
+            <button type="button" aria-controls="@id" aria-expanded="false">Show more</button>
+        </scenario-description>
+    }
+}
+
+@code {
+    [Parameter] public string? Text { get; set; }
+    [Parameter] public bool Popup { get; set; }
+    private readonly string id = $"about-{Guid.NewGuid():N}";
+}

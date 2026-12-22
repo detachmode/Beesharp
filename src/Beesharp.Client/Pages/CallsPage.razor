@@ -1,0 +1,1060 @@
+@* Calls analysis page (/calls, brain 0060, 0067): 2-column master-detail view focused on endpoint durations rather than bees.
+   Left: pinned Overview button + endpoint list with typical/p95/max/slow/failed counts + scenario & quick filters.
+   Right: Overview p50-vs-p95 comparison chart when no endpoint is selected, or duration-over-time chart, clickable histogram, custom threshold & ad-hoc filter bar, and slow-first call list. *@
+@page "/calls"
+@layout MainLayout
+@implements IAsyncDisposable
+@using System.Globalization
+@inject IRunSource Sim
+@inject DataModeState DataMode
+@inject ApiRunSource ApiRun
+@inject ScenarioCatalog Catalog
+@inject CallsLinks Links
+@inject NavigationManager Nav
+@inject PhoneState Phone
+@inject IJSRuntime JS
+
+<PageTitle>Calls · Beesharp</PageTitle>
+<PageFilter Label="endpoints" Value="@filter.Search" ValueChanged="q => ApplyFilter(filter.WithSearch(q), reloadEndpoints: true)" />
+@{
+    var s = Sim.Current;
+    var hasRun = DataMode.IsFakeMode || UseServer;
+    var labels = IsComparison ? comparisonLabels : s.Labels;
+}
+
+@if (IsComparison)
+{
+    <section class="run-context" aria-label="Stored run calls">
+        <div class="history-info-title">
+            <span class="history-tag">STORED RUN</span>
+            <time class="mono" title="@QRun">@(comparisonStarted?.ToLocalTime().ToString("dd MMM · HH:mm:ss") ?? QRun)</time>
+        </div>
+    </section>
+}
+else
+{
+    <RunNavigation />
+}
+
+<div class="calls-page @(Phone.IsPhone ? "cl-phone" : "") @(view.PanelOpen && !Phone.IsPhone ? "bee-side-open" : "")">
+    <ScrollMemory Key="calls-window" />
+    @{
+        RenderFragment endpointList = @<aside class="cl-left" aria-label="Endpoints">
+        @if (hasRun && (endpoints.Endpoints.Count > 0 || selectedEndpoint != null))
+        {
+            <div class="cl-overview-pin">
+                <button type="button" class="cl-overview-nav @(selectedEndpoint is null ? "on" : "")"
+                        aria-pressed="@Aria.Bool(selectedEndpoint is null)" @onclick="SelectOverview">
+                    <AppIcon Name="chart" Size="20" />
+                    Endpoint overview
+                </button>
+            </div>
+        }
+        <div class="cl-left-top">
+
+            <div class="cl-left-controls">
+                @if (labels.Count > 1)
+                {
+                    <label for="cl-scn-filter" class="visually-hidden">Scenario</label>
+                    <select id="cl-scn-filter" value="@(filter.Entry?.ToString() ?? "")" @onchange="OnScenarioChanged">
+                        <option value="">All scenarios</option>
+                        @for (var i = 0; i < labels.Count; i++)
+                        {
+                            var idx = i;
+                            <option value="@idx">@labels[idx]</option>
+                        }
+                    </select>
+                }
+                <div class="cl-ep-chips" role="group" aria-label="Filter endpoints by outcome">
+                    <button type="button" class="yt-chip @(epFilter == 0 ? "on" : "")" @onclick="() => SetEpFilter(0)">All</button>
+                    <button type="button" class="yt-chip warn @(epFilter == 1 ? "on" : "")" @onclick="() => SetEpFilter(1)">Slow</button>
+                    <button type="button" class="yt-chip bad @(epFilter == 2 ? "on" : "")" @onclick="() => SetEpFilter(2)">Failed</button>
+                </div>
+            </div>
+
+            <div class="cl-ep-totals muted tnum">
+                <span>@Format.Plural(endpoints.Endpoints.Count, "endpoint", "endpoints") · @Format.Plural((int)Math.Min(int.MaxValue, endpoints.TotalCalls), "call", "calls")</span>
+                <select class="cl-ep-sort" aria-label="Sort endpoints" value="@epSort" @onchange="OnEpSortChanged">
+                    <option value="p95">Slowest p95</option>
+                    <option value="p50">Slowest p50</option>
+                    <option value="slow">Most slow</option>
+                    <option value="max">Slowest max</option>
+                    <option value="count">Most calls</option>
+                    <option value="failed">Most failed</option>
+                    <option value="name">Endpoint</option>
+                </select>
+            </div>
+        </div>
+
+        @if (sortedEndpoints.Count > 0)
+        {
+            @* The endpoint list keeps its place when the page is left and shown again (brain 0069, 0070); bound once the list has rows to scroll. *@
+            <ScrollMemory Key="calls-endpoints" Selector=".cl-ep-list" />
+        }
+        <div class="cl-ep-list" role="list" aria-label="Detected endpoints">
+            @if (!hasRun)
+            {
+                <p class="muted cl-empty">No run is loaded. Start a run in Scenarios or pick one from the history.</p>
+            }
+            else if (endpointsLoading && endpoints.Endpoints.Count == 0)
+            {
+                <p class="muted cl-empty">Loading endpoints…</p>
+            }
+            else if (sortedEndpoints.Count == 0)
+            {
+                <p class="muted cl-empty">No endpoints recorded matching this filter.</p>
+            }
+            else
+            {
+                @foreach (var ep in sortedEndpoints)
+                {
+                    var item = ep;
+                    var on = string.Equals(item.Endpoint, selectedEndpoint, StringComparison.OrdinalIgnoreCase);
+                    <button type="button" class="cl-ep @(on ? "on" : "")" data-ui-target="@($"endpoint:{item.Endpoint}")" aria-pressed="@Aria.Bool(on)" @onclick="() => SelectEndpoint(item.Endpoint)">
+                        <div class="cl-ep-head">
+                            @if (!string.IsNullOrEmpty(item.Method))
+                            {
+                                <span class="cl-method @MethodCss(item.Method)">@item.Method</span>
+                            }
+                            <span class="cl-ep-name" title="@item.Endpoint">@DisplayPath(item)</span>
+                            @if (item.HasCustomThreshold && item.SlowThresholdMs is { } lim)
+                            {
+                                <span class="cl-ep-limit" title="Author slow threshold">@Format.Ms(lim)</span>
+                            }
+                            @if (item.FailedCount > 0) { <span class="cl-badge bad" title="Failed calls">@item.FailedCount</span> }
+                            @if (item.SlowCount > 0) { <span class="cl-badge warn" title="Slow calls">@item.SlowCount</span> }
+                            <span class="cl-badge n" title="Total calls">@Format.Num(item.TotalCount)</span>
+                        </div>
+                        <div class="cl-ep-sub muted tnum">
+                            <span title="Typical duration">~ <b>@Format.Ms(item.TypicalMs)</b></span>
+                            <span aria-hidden="true">·</span>
+                            <span title="Slowest 5% (p95)">p95 <b>@Format.Ms(item.P95Ms)</b></span>
+                            <span aria-hidden="true">·</span>
+                            <span title="Max duration">↑ <b>@Format.Ms(item.MaxMs)</b></span>
+                        </div>
+                    </button>
+                }
+            }
+        </div>
+    </aside>;
+    }
+    @if (Phone.IsPhone)
+    {
+        <Sheet Open="pickerOpen" OnClose="ClosePicker" Label="Choose endpoint" Class="endpoint-sheet" ShowClose="true">
+            <h2>Choose endpoint</h2>
+            @endpointList
+        </Sheet>
+    }
+    else
+    {
+        @endpointList
+        <SidebarResizer CssVar="--calls-left" Side="left" Min="220" SidebarSelector=".cl-left" Label="endpoints" VarClass="sb-calls-left" />
+    }
+
+    <section class="cl-right" aria-label="Endpoint analysis">
+        <ScrollMemory Key="@("calls-right:" + (selectedEndpoint ?? ""))" Selector=".cl-right" />
+        @if (view.Origin is { } org)
+        {
+            var orgLabel = org.Entry >= 0 && org.Entry < labels.Count ? labels[org.Entry] : null;
+            <a class="cl-origin" href="@org.ScenarioHref()" @onclick="BackToOriginAsync" @onclick:preventDefault
+               title="Back to B@(org.Bee + 1) where you opened this call">‹ B@(org.Bee + 1)@(orgLabel is null ? "" : " · " + orgLabel)</a>
+        }
+        @if (Phone.IsPhone && hasRun && detail is null)
+        {
+            <button type="button" class="endpoint-picker" aria-haspopup="dialog" aria-expanded="@Aria.Bool(pickerOpen)" @onclick="OpenPicker">
+                All endpoints <small>@sortedEndpoints.Count</small> <span aria-hidden="true">⌄</span>
+            </button>
+        }
+        @if (!hasRun)
+        {
+            <div class="cl-right-empty muted">
+                <p>No run loaded yet. <a href="overview">Open Scenarios</a> to start a run.</p>
+            </div>
+        }
+        else if (detail is null)
+        {
+            @if (detailLoading || (endpointsLoading && endpoints.Endpoints.Count == 0))
+            {
+                <div class="cl-right-empty muted">
+                    <p>@(detailLoading ? "Loading endpoint details…" : "Loading endpoints…")</p>
+                </div>
+            }
+            else if (endpoints.Endpoints.Count == 0 && epFilter == 0 && string.IsNullOrWhiteSpace(filter.Search))
+            {
+                <div class="cl-right-empty muted">
+                    <p>No HTTP or measured calls recorded in this run yet.</p>
+                </div>
+            }
+            else
+            {
+                var scenarioDefault = IsComparison ? null : ScenarioDefaultTargetMs(s);
+                var resolvedTarget = CallsOverviewScale.ResolveTargetMs(filter.TargetMs, scenarioDefault, sortedEndpoints);
+                <CallsOverviewChart Endpoints="sortedEndpoints"
+                                    TotalCalls="endpoints.TotalCalls"
+                                    TargetMs="resolvedTarget"
+                                    HasTargetOverride="filter.TargetMs is > 0"
+                                    HasScenarioTarget="scenarioDefault is > 0"
+                                    IsPhone="Phone.IsPhone"
+                                    OutcomeFilter="epFilter"
+                                    Sort="@epSort"
+                                    OnSelectEndpoint="SelectEndpoint"
+                                    OnSelectEndpointFailed="SelectEndpointFailed"
+                                    OnTargetOverrideChanged="OnTargetOverrideChanged"
+                                    OnOutcomeFilterChanged="SetEpFilter"
+                                    OnSortChanged="SetEpSort" />
+                @if (DataMode.IsFakeMode && s.Store.DetailTrimmed)
+                {
+                    <p class="muted cl-note">In Fake mode, browser memory keeps detailed calls for the most recent @Format.Num(s.Store.Options.MaxDetailedBeesPerScenario) bees per scenario (failed and slow kept longest). Switch to Live mode for full DuckDB history.</p>
+                }
+            }
+        }
+        else
+        {
+            var sum = detail.Summary;
+            <header class="cl-head">
+                <div class="cl-head-title">
+                    @if (Phone.IsPhone)
+                    {
+                        <button type="button" class="cl-overview-back" aria-label="Back to endpoint overview" @onclick="SelectOverview">
+                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+                            Overview
+                        </button>
+                        <h1><button type="button" class="endpoint-picker" aria-haspopup="dialog" aria-expanded="@Aria.Bool(pickerOpen)" @onclick="OpenPicker">
+                            @sum.Endpoint <span aria-hidden="true">⌄</span>
+                        </button></h1>
+                    }
+                    else
+                    {
+                        <h1>@sum.Endpoint</h1>
+                    }
+                    @if (!string.IsNullOrEmpty(sum.Host))
+                    {
+                        <span class="cl-host muted">@sum.Host</span>
+                    }
+                    @if (sum.SlowThresholdMs is { } th)
+                    {
+                        <span class="cl-rule-pill @(sum.HasCustomThreshold ? "custom" : "")" title="@(sum.HasCustomThreshold ? "Configured by scenario author" : "Automatic: 2× typical duration")">
+                            @(sum.HasCustomThreshold ? $"Threshold > {Format.Ms(th)}" : $"Slow > {Format.Ms(th)} (2× typical)")
+                        </span>
+                    }
+                    <div class="cl-stat-strip mono tnum" aria-label="Endpoint latency percentiles">
+                        <span class="cl-stat" title="Median (50th percentile)"><i>p50</i><b>@Format.Ms(sum.TypicalMs)</b></span>
+                        <span class="cl-stat-sep" aria-hidden="true">/</span>
+                        <span class="cl-stat" title="95th percentile"><i>p95</i><b>@Format.Ms(sum.P95Ms)</b></span>
+                        <span class="cl-stat-sep" aria-hidden="true">/</span>
+                        <span class="cl-stat" title="99th percentile"><i>p99</i><b>@Format.Ms(sum.P99Ms > 0 ? sum.P99Ms : sum.MaxMs)</b></span>
+                        <span class="cl-stat-sep" aria-hidden="true">/</span>
+                        <button type="button" class="cl-stat cl-stat-link" disabled="@(sum.TotalCount == 0)" @onclick="SelectMaxCall" title="Jump to slowest call">
+                            <i>max</i><b>@Format.Ms(sum.MaxMs)</b>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="cl-filterbar">
+                    <div class="seg cl-outcome-seg" role="group" aria-label="Filter calls by outcome">
+                        <button type="button" class="@(filter.Outcome == BeeShow.All ? "on" : "")"
+                                aria-pressed="@Aria.Bool(filter.Outcome == BeeShow.All)"
+                                @onclick="() => ApplyFilter(filter.WithOutcome(BeeShow.All))">
+                            All <span class="n">@Format.Num(sum.TotalCount)</span>
+                        </button>
+                        <button type="button" class="warn @(filter.Outcome == BeeShow.Slow ? "on" : "")"
+                                disabled="@(sum.SlowCount == 0)"
+                                aria-pressed="@Aria.Bool(filter.Outcome == BeeShow.Slow)"
+                                @onclick="() => ToggleOutcome(BeeShow.Slow)">
+                            Slow <span class="n">@Format.Num(sum.SlowCount)</span>
+                        </button>
+                        <button type="button" class="bad @(filter.Outcome == BeeShow.Failed ? "on" : "")"
+                                disabled="@(sum.FailedCount == 0)"
+                                aria-pressed="@Aria.Bool(filter.Outcome == BeeShow.Failed)"
+                                @onclick="() => ToggleOutcome(BeeShow.Failed)">
+                            Failed <span class="n">@Format.Num(sum.FailedCount)</span>
+                        </button>
+                    </div>
+
+                    <div class="cl-adhoc">
+                        <label for="cl-minms-range">Over</label>
+                        @{
+                            var sliderMax = Math.Max(100, Math.Ceiling(sum.MaxMs));
+                            var sliderStep = Math.Max(1, Math.Round(sliderMax / 100));
+                            var sliderVal = Math.Clamp(filter.MinMs ?? 0, 0, sliderMax);
+                        }
+                        <div class="slider with-input">
+                            <input id="cl-minms-range" type="range" min="0" max="@sliderMax.ToString(CultureInfo.InvariantCulture)" step="@sliderStep.ToString(CultureInfo.InvariantCulture)"
+                                   value="@sliderVal.ToString(CultureInfo.InvariantCulture)" aria-label="Minimum duration slider" @oninput="OnMinMsSliderInput" />
+                            <input id="cl-minms" class="slider-num" type="number" min="0" step="50" placeholder="0" value="@minMsText" @oninput="OnMinMsInput" />
+                        </div>
+                        <span>ms</span>
+                    </div>
+
+                    @if (filter.Entry is { } fe && fe >= 0 && fe < labels.Count)
+                    {
+                        <button type="button" class="chip scn-x" @onclick="() => ApplyFilter(filter.WithEntry(null))">@labels[fe] <i aria-hidden="true">✕</i></button>
+                    }
+                    @if (filter.Outcome != BeeShow.All)
+                    {
+                        <button type="button" class="chip scn-x" @onclick="() => ApplyFilter(filter.WithOutcome(BeeShow.All))">@(filter.Outcome == BeeShow.Failed ? "Failed only" : "Slow only") <i aria-hidden="true">✕</i></button>
+                    }
+                    @if (filter.MinMs is not null || filter.MaxMs is not null)
+                    {
+                        var label = filter.MinMs is { } lo && filter.MaxMs is { } hi ? $"{Format.Ms(lo)}–{Format.Ms(hi)}" : $"≥ {Format.Ms(filter.MinMs ?? 0)}";
+                        <button type="button" class="chip scn-x" @onclick="ClearDurationFilter">@label <i aria-hidden="true">✕</i></button>
+                    }
+                    @if (filter.FromSec is not null || filter.ToSec is not null)
+                    {
+                        <button type="button" class="chip scn-x" @onclick="() => ApplyFilter(filter.WithTimeWindow(null, null))">@Format.Time(filter.FromSec ?? 0)–@Format.Time(filter.ToSec ?? detail.RunElapsedSeconds) <i aria-hidden="true">✕</i></button>
+                    }
+                    @if (!filter.IsDefaultDetailFilter)
+                    {
+                        <button type="button" class="link-btn" @onclick="() => { minMsText = string.Empty; ApplyFilter(filter.ClearDetailFilters()); }">Clear filters</button>
+                    }
+                </div>
+            </header>
+
+            <div class="cl-analysis">
+            <CallDurationChart Summary="detail.Summary"
+                               Timeline="detail.Timeline"
+                               RunElapsedSeconds="detail.RunElapsedSeconds"
+                               FromSec="filter.FromSec"
+                               ToSec="filter.ToSec"
+                               MinMs="filter.MinMs"
+                               SelectedId="selectedCall?.Id"
+                               SelectedAtSeconds="selectedCall?.AtSeconds"
+                               SelectedDurationMs="selectedCall?.DurationMs"
+                               OnSelectCall="SelectCallById"
+                               OnZoom="OnChartZoom" />
+
+            <CallHistogram Buckets="detail.Histogram"
+                           SlowThresholdMs="detail.Summary.SlowThresholdMs"
+                           MinMs="filter.MinMs"
+                           MaxMs="filter.MaxMs"
+                           SelectedDurationMs="selectedCall?.DurationMs"
+                           OnSelectBucket="OnHistogramBucket" />
+            </div>
+
+            <CallListPanel TraceRunId="@(IsComparison ? QRun : ApiRun.CurrentRunId)" Snapshot="@(IsComparison ? null : s)" Labels="labels"
+                           Calls="detail.Calls"
+                           MatchingCalls="detail.MatchingCalls"
+                           Selected="selectedCall"
+                           HasCustomThreshold="detail.Summary.HasCustomThreshold"
+                           ShowScenario="filter.Entry is null && labels.Count > 1"
+                           Sort="@filter.Sort"
+                           ResetKey="@listResetKey"
+                           MemoryKey="@("calls:" + runKey + ":" + filter.ToQueryString())"
+                           OnOpenBee="OpenBee"
+                           OnFilterScenario="e => ApplyFilter(filter.WithEntry(e))"
+                           OnSelect="SelectCall"
+                           OnSortChange="OnSortChange"
+                           OnLoadMore="LoadMoreAsync" />
+
+            @if (DataMode.IsFakeMode && s.Store.DetailTrimmed)
+            {
+                <p class="muted cl-note">In Fake mode, browser memory keeps detailed calls for the most recent @Format.Num(s.Store.Options.MaxDetailedBeesPerScenario) bees per scenario (failed and slow kept longest). Switch to Live mode for full DuckDB history.</p>
+            }
+        }
+    </section>
+</div>
+
+@if (view.OpenBee is { } openSeq)
+{
+    @* The bee side panel (brain 0069, 0070): a bee clicked in the call list or the detail opens here; the lists, the selected call and their scroll positions stay as they are.
+       The bee is its own address parameter (?open=). Clicking a call in the panel's Calls tab selects it here instead of leaving the page. *@
+    <BeeSidePanel Snapshot="s" Sequence="openSeq" Tab="view.Tab" TabChanged="PanelTabChanged" OnClose="ClosePanel" OnCallOpen="OpenCallOfBee" />
+}
+
+@code {
+    [SupplyParameterFromQuery(Name = "run")] public string? QRun { get; set; }
+    private bool IsComparison => !string.IsNullOrEmpty(QRun);
+    private IReadOnlyList<string> comparisonLabels = [];
+    private DateTimeOffset? comparisonStarted;
+
+    [SupplyParameterFromQuery(Name = "endpoint")] public string? QEndpoint { get; set; }
+    [SupplyParameterFromQuery(Name = "scenario")] public string? QScenario { get; set; }
+    [SupplyParameterFromQuery(Name = "show")] public string? QShow { get; set; }
+    [SupplyParameterFromQuery(Name = "minMs")] public string? QMinMs { get; set; }
+    [SupplyParameterFromQuery(Name = "maxMs")] public string? QMaxMs { get; set; }
+    [SupplyParameterFromQuery(Name = "from")] public string? QFrom { get; set; }
+    [SupplyParameterFromQuery(Name = "to")] public string? QTo { get; set; }
+    [SupplyParameterFromQuery(Name = "sort")] public string? QSort { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public string? QSearch { get; set; }
+    [SupplyParameterFromQuery(Name = "target")] public string? QTarget { get; set; }
+    [SupplyParameterFromQuery(Name = "call")] public string? QCall { get; set; }
+    [SupplyParameterFromQuery(Name = "origin")] public string? QOrigin { get; set; }
+    [SupplyParameterFromQuery(Name = "open")] public string? QOpen { get; set; }
+    [SupplyParameterFromQuery(Name = "beeTab")] public string? QBeeTab { get; set; }
+
+    private CallsFilter filter = CallsFilter.None;
+    /// <summary>What the address keeps besides the filter (brain 0070): the selected call, where the user came from, the bee side panel.</summary>
+    private CallsView view = CallsView.None;
+    /// <summary>The call in the address was not picked by the user in this page yet (link, reload, Back): load as many calls as it takes to show it.</summary>
+    private bool chaseCall;
+    private bool panelPushed;      // this visit pushed the panel's history entry, so closing it goes back
+    private bool cameFromHistory;  // this visit opened the call out of the origin's bee, so history goes back to it
+    private string minMsText = "";
+    private int epFilter; // 0=all, 1=slow, 2=failed
+    private string epSort = "p95";
+    private CallEndpointsResult endpoints = new([], 0, 0, 0);
+    private List<CallEndpointSummaryDto> sortedEndpoints = [];
+    private CallEndpointDetailDto? detail;
+    private CallSampleDto? selectedCall;
+    private string? selectedEndpoint;
+    private int callLimit = 200;
+    private const int MaxCallLimit = 1000;   // what one request may ask for (CallAnalytics clamps there)
+    private string listResetKey = "";
+    private bool pickerOpen;
+    private void OpenPicker() => pickerOpen = true;
+    private void ClosePicker() => pickerOpen = false;
+    private bool initialized, disposed, endpointsLoading, detailLoading;
+    private int gen;
+    private string runKey = "";
+    private long localBuiltAt;
+    private bool localScheduled;
+    private CancellationTokenSource? debounceCts;
+    private CancellationTokenSource? liveLoopCts;
+
+    private bool UseServer => IsComparison || (!DataMode.IsFakeMode && !string.IsNullOrEmpty(ApiRun.CurrentRunId));
+    private string CurrentRunKey() => IsComparison ? "compare:" + QRun : DataMode.IsFakeMode ? "fake:" + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(Sim.Current.Store) : "live:" + ApiRun.CurrentRunId;
+
+    protected override void OnInitialized()
+    {
+        Sim.Changed += OnChanged;
+        DataMode.Changed += OnChanged;
+        Phone.Changed += OnPhoneChanged;
+        liveLoopCts = new CancellationTokenSource();
+        _ = LiveRefreshLoopAsync(liveLoopCts.Token);
+    }
+
+    private void OnPhoneChanged()
+    {
+        if (!Phone.IsPhone) ClosePicker();
+        try { _ = InvokeAsync(StateHasChanged); }
+        catch (ObjectDisposedException) { }
+    }
+
+    protected override void OnParametersSet()
+    {
+        var fromUrl = CallsFilter.FromQuery(QEndpoint, QScenario, QShow, QMinMs, QMaxMs, QFrom, QTo, QSort, QSearch, QTarget);
+        var nextView = IsComparison ? CallsAddress.Parse(QCall, null, null, null) : CallsAddress.Parse(QCall, QOrigin, QOpen, QBeeTab);
+        if (initialized && (IsComparison || runKey.StartsWith("compare:", StringComparison.Ordinal)) && runKey != CurrentRunKey())
+        {
+            initialized = false;
+            comparisonStarted = null;
+            comparisonLabels = [];
+            epFilter = 0;
+            callLimit = 200;
+            debounceCts?.Cancel();
+        }
+        var callChanged = nextView.Call != view.Call;
+        view = nextView;
+        if (!view.PanelOpen) panelPushed = false;
+        if (!initialized)
+        {
+            initialized = true;
+            var hasUrl = IsComparison || !string.IsNullOrEmpty(fromUrl.ToQueryString());
+            filter = hasUrl ? fromUrl : Links.Last;
+            if (!hasUrl && view.Call is null && filter.Endpoint is not null && CallKey.IsValid(Links.LastCall)) view = view with { Call = Links.LastCall };
+            cameFromHistory = view.Origin is { } o && Links.TakeArrival() == o;
+            chaseCall = view.Call is not null;
+            SyncInputsFromFilter();
+            runKey = CurrentRunKey();
+            if (!hasUrl && (!string.IsNullOrEmpty(filter.ToQueryString()) || view.Call is not null))
+                Nav.NavigateTo(CallsAddress.Href(filter, view, QRun), replace: true);
+            _ = ReloadAllAsync();
+        }
+        else if (!fromUrl.SameAs(filter))
+        {
+            filter = fromUrl;
+            chaseCall = view.Call is not null;
+            SyncInputsFromFilter();
+            if (!IsComparison) Links.Last = filter;
+            _ = ReloadAllAsync();
+        }
+        else if (callChanged && view.Call is not null && (selectedCall is null || CallKey.Of(selectedCall) != view.Call))
+        {
+            // the address names another call than the selected one (a link, Back): show that one
+            chaseCall = true;
+            _ = ReloadDetailAsync();
+        }
+        if (afterClose is { } pending && !view.PanelOpen)
+        {
+            afterClose = null;
+            ShowCallOfBee(pending);
+        }
+    }
+
+    private void SyncInputsFromFilter()
+    {
+        selectedEndpoint = filter.Endpoint;
+        minMsText = filter.MinMs is { } lo && filter.MaxMs is null ? lo.ToString("0.##", CultureInfo.InvariantCulture) : "";
+    }
+
+    private void ApplyFilter(CallsFilter next, bool reloadEndpoints = false, bool chase = false)
+    {
+        if (next.SameAs(filter) && !reloadEndpoints) return;
+        filter = next;
+        selectedEndpoint = next.Endpoint;
+        callLimit = 200;
+        chaseCall = chase;   // a filter the user chose: the selected call stays when it is in the new list, else the first one
+        listResetKey = next.ToQueryString();
+        if (!IsComparison) Links.Last = next;
+        Nav.NavigateTo(CallsAddress.Href(next, view, QRun), replace: true);
+        if (reloadEndpoints) _ = ReloadAllAsync();
+        else _ = ReloadDetailAsync();
+    }
+
+    private void SelectOverview()
+    {
+        ClosePicker();
+        if (selectedEndpoint is null) return;
+        minMsText = "";
+        selectedCall = null;
+        view = view with { Call = null };
+        ApplyFilter(filter.WithEndpoint(null));
+    }
+
+    private void SelectEndpoint(string endpoint)
+    {
+        ClosePicker();
+        if (string.Equals(selectedEndpoint, endpoint, StringComparison.OrdinalIgnoreCase)) return;
+        minMsText = "";
+        view = view with { Call = null };
+        ApplyFilter(filter.WithEndpoint(endpoint));
+    }
+
+    private void SelectEndpointFailed(string endpoint)
+    {
+        ClosePicker();
+        minMsText = "";
+        view = view with { Call = null };
+        ApplyFilter(filter.WithEndpoint(endpoint).WithOutcome(BeeShow.Failed));
+    }
+
+    private void OnTargetOverrideChanged(double? targetMs)
+    {
+        var next = filter.WithTargetMs(targetMs);
+        if (next.SameAs(filter)) return;
+        filter = next;
+        if (!IsComparison) Links.Last = next;
+        Nav.NavigateTo(CallsAddress.Href(next, view, QRun), replace: true);
+    }
+
+    private void OnScenarioChanged(ChangeEventArgs e)
+    {
+        int? entry = int.TryParse(e.Value?.ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var idx) && idx >= 0 ? idx : null;
+        ApplyFilter(filter.WithEntry(entry), reloadEndpoints: true);
+    }
+
+    private void SetEpFilter(int mode)
+    {
+        epFilter = mode;
+        _ = ReloadAllAsync();
+    }
+
+    private void OnEpSortChanged(ChangeEventArgs e) =>
+        SetEpSort(e.Value?.ToString() ?? "p95");
+
+    private void SetEpSort(string sort)
+    {
+        epSort = sort;
+        SortEndpoints();
+    }
+
+    private void OnMinMsSliderInput(ChangeEventArgs e)
+    {
+        var raw = e.Value?.ToString() ?? "";
+        double? parsed = double.TryParse(raw, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0 ? v : null;
+        minMsText = parsed is { } p ? p.ToString("0", CultureInfo.InvariantCulture) : "";
+        ScheduleMinMsFilter(parsed);
+    }
+
+    private void OnMinMsInput(ChangeEventArgs e)
+    {
+        minMsText = e.Value?.ToString() ?? "";
+        double? parsed = double.TryParse(minMsText, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) && v > 0 ? v : null;
+        ScheduleMinMsFilter(parsed);
+    }
+
+    private void ScheduleMinMsFilter(double? parsed)
+    {
+        debounceCts?.Cancel();
+        debounceCts?.Dispose();
+        debounceCts = new CancellationTokenSource();
+        var ct = debounceCts.Token;
+        _ = Task.Run(async () =>
+        {
+            try
+            {
+                await Task.Delay(260, ct);
+                await InvokeAsync(() => ApplyFilter(filter.WithDurationRange(parsed, null)));
+            }
+            catch (OperationCanceledException) { }
+            catch (ObjectDisposedException) { }
+        }, CancellationToken.None);
+    }
+
+    private void ToggleOutcome(BeeShow outcome) =>
+        ApplyFilter(filter.WithOutcome(filter.Outcome == outcome ? BeeShow.All : outcome));
+
+    private void ClearDurationFilter()
+    {
+        minMsText = "";
+        ApplyFilter(filter.WithDurationRange(null, null));
+    }
+
+    private void OnChartZoom((double? From, double? To) range) =>
+        ApplyFilter(filter.WithTimeWindow(range.From, range.To));
+
+    private void OnHistogramBucket((double? Min, double? Max) range)
+    {
+        minMsText = "";
+        ApplyFilter(filter.WithDurationRange(range.Min, range.Max));
+    }
+
+    private void OnSortChange(string sort) =>
+        ApplyFilter(filter.WithSort(sort));
+
+    private void SelectCallById(long id)
+    {
+        if (detail is null) return;
+        SelectCall(detail.Calls.FirstOrDefault(c => c.Id == id));
+    }
+
+    /// <summary>The user picked a call: it goes into the address (replace), so reload, Back and links come back to it (brain 0070).</summary>
+    private void SelectCall(CallSampleDto? call)
+    {
+        selectedCall = call;
+        chaseCall = false;
+        WriteCall(call is null ? null : CallKey.Of(call));
+    }
+
+    private void WriteCall(string? key)
+    {
+        if (disposed || key == view.Call) return;
+        view = view with { Call = key };
+        if (!IsComparison) Links.LastCall = key;
+        Nav.NavigateTo(CallsAddress.Href(filter, view, QRun), replace: true);
+    }
+
+    private void SelectMaxCall()
+    {
+        if (filter.IsDefaultDetailFilter && string.Equals(filter.Sort, "slowest", StringComparison.Ordinal))
+        {
+            if (detail is { Calls.Count: > 0 })
+                SelectCall(detail.Calls.MaxBy(c => c.DurationMs));
+            return;
+        }
+        minMsText = "";
+        selectedCall = null;
+        view = view with { Call = null };
+        ApplyFilter(filter.ClearDetailFilters().WithSort("slowest"));
+    }
+
+    // ---------- the bee side panel and the way back (brain 0069, 0070) ----------
+
+    /// <summary>A bee number (call row, selected call, "Open B…") opens the bee side panel; the page stays as it is. Another bee while it is open replaces the entry, so one Back closes the panel.</summary>
+    private void OpenBee(int sequence)
+    {
+        if (view.OpenBee == sequence) return;
+        var wasOpen = view.PanelOpen;
+        if (!wasOpen) panelPushed = true;
+        view = view with { OpenBee = sequence };
+        Nav.NavigateTo(CallsAddress.Href(filter, view, QRun), replace: wasOpen);
+    }
+
+    private void PanelTabChanged(BeeTab tab)
+    {
+        if (!view.PanelOpen) return;
+        view = view with { Tab = tab };
+        Nav.NavigateTo(CallsAddress.Href(filter, view, QRun), replace: true);
+    }
+
+    /// <summary>✕ or Escape: back in history when this visit opened the panel, otherwise the address loses its panel part (replace).</summary>
+    private async Task ClosePanel()
+    {
+        if (!view.PanelOpen) return;
+        if (panelPushed)
+        {
+            panelPushed = false;
+            try { await JS.InvokeVoidAsync("history.back"); }
+            catch (JSException) { }
+            catch (InvalidOperationException) { }
+            return;
+        }
+        view = view with { OpenBee = null, Tab = BeeTab.Steps };
+        Nav.NavigateTo(CallsAddress.Href(filter, view, QRun), replace: true);
+    }
+
+    private (int Sequence, FakeCall Call)? afterClose;
+
+    /// <summary>A call in the panel's Calls tab was clicked: select it here (its endpoint, the call, enough loaded calls to show it). The panel stays open on desktop; the phone's sheet covers the page, so it closes first.</summary>
+    private async Task OpenCallOfBee((int Sequence, FakeCall Call) x)
+    {
+        if (Phone.IsPhone && panelPushed)
+        {
+            afterClose = x;
+            await ClosePanel();
+            return;
+        }
+        ShowCallOfBee(x);
+    }
+
+    private void ShowCallOfBee((int Sequence, FakeCall Call) x)
+    {
+        var entry = BeeLookup.Find(Sim.Current, x.Sequence)?.Entry;
+        var next = filter.WithEndpoint(CallKey.EndpointOf(x.Call));
+        if (filter.Entry is not null && entry is { } e && filter.Entry != e) next = next.WithEntry(e);
+        ClosePicker();
+        minMsText = "";
+        view = view with { Call = x.Call.Skipped ? null : CallKey.Of(x.Sequence, x.Call) };
+        var chase = view.Call is not null;
+        if (next.SameAs(filter))
+        {
+            chaseCall = chase;
+            Nav.NavigateTo(CallsAddress.Href(filter, view, QRun), replace: true);
+            _ = ReloadDetailAsync();
+        }
+        else ApplyFilter(next, reloadEndpoints: next.Entry != filter.Entry, chase: chase);
+    }
+
+    /// <summary>"‹ B4668 · Checkout": back to where the call was opened. History goes back when that is where this visit came from (the bee's list keeps its place), else the scenario page opens on that bee's Calls tab.</summary>
+    private async Task BackToOriginAsync()
+    {
+        if (view.Origin is not { } o) return;
+        if (cameFromHistory && !panelPushed)
+        {
+            try { await JS.InvokeVoidAsync("history.back"); return; }
+            catch (JSException) { }
+            catch (InvalidOperationException) { }
+        }
+        Nav.NavigateTo(o.ScenarioHref());
+    }
+
+    private Task LoadMoreAsync()
+    {
+        callLimit += 200;
+        return ReloadDetailAsync();
+    }
+
+    private void OnChanged()
+    {
+        if (disposed || IsComparison) return;
+        try
+        {
+            _ = InvokeAsync(async () =>
+            {
+                var key = CurrentRunKey();
+                if (key != runKey)
+                {
+                    runKey = key;
+                    if (filter.Entry is { } ent && Sim.Current.Count > 0 && ent >= Sim.Current.Count)
+                        filter = filter.WithEntry(null);
+                    await ReloadAllAsync();
+                    return;
+                }
+                if (!UseServer) ScheduleLocalRefresh();
+                StateHasChanged();
+            });
+        }
+        catch (ObjectDisposedException) { }
+    }
+
+    private void ScheduleLocalRefresh()
+    {
+        if (localScheduled) return;
+        var wait = Math.Max(0, 700 - (Environment.TickCount64 - localBuiltAt));
+        localScheduled = true;
+        _ = Task.Run(async () =>
+        {
+            await Task.Delay((int)wait);
+            try
+            {
+                await InvokeAsync(async () =>
+                {
+                    localScheduled = false;
+                    if (!UseServer && !disposed)
+                    {
+                        await ReloadAllAsync();
+                        StateHasChanged();
+                    }
+                });
+            }
+            catch (ObjectDisposedException) { }
+        });
+    }
+
+    private async Task LiveRefreshLoopAsync(CancellationToken ct)
+    {
+        var wasRunning = false;
+        var extra = 0;
+        try
+        {
+            while (!ct.IsCancellationRequested)
+            {
+                await Task.Delay(1500, ct);
+                if (IsComparison) continue;
+                var running = Sim.IsRunning;
+                if (wasRunning && !running) extra = 2;
+                wasRunning = running;
+                if (!UseServer || (!running && extra == 0)) continue;
+                if (!running) extra--;
+                await InvokeAsync(async () =>
+                {
+                    if (!running) ApiRun.ClearCallResults();
+                    await ReloadAllAsync(preserveSelection: true);
+                    StateHasChanged();
+                });
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    private async Task ReloadAllAsync(bool preserveSelection = false)
+    {
+        var g = ++gen;
+        if (!UseServer)
+        {
+            var store = Sim.Current.Store;
+            if (DataMode.IsFakeMode && !store.HasCallIndex && endpoints.Endpoints.Count == 0)
+            {
+                endpointsLoading = true;
+                await InvokeAsync(StateHasChanged);
+                // Give the browser a frame to show navigation before the first local aggregation.
+                await Task.Delay(20);
+                if (disposed || g != gen) return;
+                endpointsLoading = false;
+            }
+            localBuiltAt = Environment.TickCount64;
+            endpoints = store.CallIndex.Endpoints(filter.Entry, epFilter == 1, epFilter == 2, filter.Search);
+            SortEndpoints();
+            EnsureSelectedEndpoint();
+            await ReloadDetailAsync(preserveSelection, g);
+            return;
+        }
+
+        if (!preserveSelection)
+        {
+            endpoints = new([], 0, 0, 0);
+            sortedEndpoints = [];
+            detail = null;
+            selectedCall = null;
+        }
+        endpointsLoading = true;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            if (IsComparison && comparisonStarted is null)
+            {
+                var summary = await ApiRun.GetRunSummaryAsync(QRun!);
+                if (g != gen || disposed) return;
+                comparisonStarted = summary?.StartedUtc;
+                comparisonLabels = summary?.Entries.OrderBy(e => e.Entry).Select(e => e.Label).ToArray() ?? [];
+            }
+            var res = await ApiRun.QueryCallEndpointsAsync(
+                filter.Entry,
+                slowOnly: epFilter == 1,
+                failedOnly: epFilter == 2,
+                minMs: null,
+                search: filter.Search, runId: QRun);
+            if (g != gen || disposed) return;
+            endpoints = res ?? new CallEndpointsResult([], 0, 0, 0);
+            SortEndpoints();
+            EnsureSelectedEndpoint();
+        }
+        catch { }
+        finally { endpointsLoading = false; }
+
+        await ReloadDetailAsync(preserveSelection, g);
+    }
+
+    private async Task ReloadDetailAsync(bool preserveSelection = false, int? expectedGen = null)
+    {
+        var g = expectedGen ?? ++gen;
+        if (string.IsNullOrWhiteSpace(selectedEndpoint))
+        {
+            detail = null;
+            selectedCall = null;
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        if (!UseServer)
+        {
+            var s = Sim.Current;
+            detail = s.Store.CallIndex.EndpointDetail(
+                selectedEndpoint,
+                s.Elapsed,
+                filter.Entry,
+                ShowName(filter.Outcome),
+                filter.MinMs,
+                filter.MaxMs,
+                filter.FromSec,
+                filter.ToSec,
+                filter.Sort,
+                callLimit);
+            if (SyncSelectedCall(preserveSelection))
+            {
+                callLimit += 200;
+                await ReloadDetailAsync(preserveSelection);
+                return;
+            }
+            await InvokeAsync(StateHasChanged);
+            return;
+        }
+
+        var more = false;
+        detailLoading = true;
+        await InvokeAsync(StateHasChanged);
+        try
+        {
+            var d = await ApiRun.QueryCallEndpointDetailAsync(
+                selectedEndpoint,
+                filter.Entry,
+                ShowName(filter.Outcome),
+                filter.MinMs,
+                filter.MaxMs,
+                filter.FromSec,
+                filter.ToSec,
+                filter.Sort,
+                0,
+                callLimit,
+                240, runId: QRun);
+            if (g != gen || disposed) return;
+            detail = d;
+            more = SyncSelectedCall(preserveSelection);
+        }
+        catch { }
+        finally
+        {
+            detailLoading = false;
+            if (g == gen && !disposed) await InvokeAsync(StateHasChanged);
+        }
+        if (more && !disposed)
+        {
+            callLimit += 200;
+            await ReloadDetailAsync(preserveSelection);
+        }
+    }
+
+    private void EnsureSelectedEndpoint()
+    {
+        if (selectedEndpoint is null) return;
+        if (sortedEndpoints.Any(e => string.Equals(e.Endpoint, selectedEndpoint, StringComparison.OrdinalIgnoreCase)))
+            return;
+        selectedEndpoint = null;
+        filter = filter with { Endpoint = null };
+    }
+
+    /// <summary>Picks the selected call after the calls were (re)loaded: the one in the address first (brain 0070), else the one that was selected, else the first. Returns true when the call in the
+    /// address is not in the loaded calls yet but more can be loaded (the caller loads another page and calls this again), so a call far down the list is found without clicking "Load more".</summary>
+    private bool SyncSelectedCall(bool preserveSelection)
+    {
+        if (detail is null) { selectedCall = null; return false; }
+        if (detail.Calls.Count == 0)
+        {
+            selectedCall = null;
+            chaseCall = false;
+            WriteCall(null);
+            return false;
+        }
+        CallSampleDto? pick = null;
+        if (view.Call is { } want)
+        {
+            pick = detail.Calls.FirstOrDefault(c => CallKey.Of(c) == want);
+            if (pick is null && chaseCall)
+            {
+                if (detail.Calls.Count < detail.MatchingCalls && callLimit < MaxCallLimit) return true;
+                chaseCall = false;
+            }
+        }
+        if (pick is null && preserveSelection && selectedCall is { } prev) pick = detail.Calls.FirstOrDefault(c => c.Id == prev.Id);
+        pick ??= detail.Calls[0];
+        selectedCall = pick;
+        chaseCall = false;
+        WriteCall(CallKey.Of(pick));
+        return false;
+    }
+
+    private void SortEndpoints()
+    {
+        sortedEndpoints = [.. endpoints.Endpoints];
+        switch (epSort)
+        {
+            case "p95": sortedEndpoints.Sort((a, b) => CompareDesc(b.P95Ms, a.P95Ms, a, b)); break;
+            case "p50": sortedEndpoints.Sort((a, b) => CompareDesc(b.TypicalMs, a.TypicalMs, a, b)); break;
+            case "max": sortedEndpoints.Sort((a, b) => CompareDesc(b.MaxMs, a.MaxMs, a, b)); break;
+            case "count": sortedEndpoints.Sort((a, b) => CompareDesc(b.TotalCount, a.TotalCount, a, b)); break;
+            case "failed": sortedEndpoints.Sort((a, b) => CompareDesc(b.FailedCount, a.FailedCount, a, b)); break;
+            case "name": sortedEndpoints.Sort((a, b) => string.Compare(a.Endpoint, b.Endpoint, StringComparison.OrdinalIgnoreCase)); break;
+            default: break;
+        }
+    }
+
+    private static int CompareDesc(double bVal, double aVal, CallEndpointSummaryDto a, CallEndpointSummaryDto b)
+    {
+        var cmp = bVal.CompareTo(aVal);
+        if (cmp != 0) return cmp;
+        cmp = b.P95Ms.CompareTo(a.P95Ms);
+        if (cmp != 0) return cmp;
+        return string.Compare(a.Endpoint, b.Endpoint, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private double? ScenarioDefaultTargetMs(RunSnapshot s)
+    {
+        if (filter.Entry is { } entryIdx && entryIdx >= 0 && entryIdx < s.Plan.Scenarios.Count)
+        {
+            var entry = s.Plan.Scenarios[entryIdx];
+            var codeThresholds = Catalog.Find(entry.ScenarioId)?.SlowThresholds ?? CallThresholds.None;
+            return s.Plan.EffectiveThresholdsFor(entry, codeThresholds).Default?.TotalMilliseconds;
+        }
+
+        double? shared = null;
+        foreach (var entry in s.Plan.Scenarios)
+        {
+            var codeThresholds = Catalog.Find(entry.ScenarioId)?.SlowThresholds ?? CallThresholds.None;
+            var def = s.Plan.EffectiveThresholdsFor(entry, codeThresholds).Default?.TotalMilliseconds;
+            if (def is not > 0) return null;
+            if (shared is null) shared = def;
+            else if (Math.Abs(shared.Value - def.Value) > 0.01) return null;
+        }
+        return shared;
+    }
+
+    private static string? ShowName(BeeShow s) => s switch
+    {
+        BeeShow.Slow => "slow",
+        BeeShow.Failed => "failed",
+        _ => null,
+    };
+
+    private static string DisplayPath(CallEndpointSummaryDto ep)
+    {
+        if (string.IsNullOrEmpty(ep.Method)) return ep.Endpoint;
+        var prefix = ep.Method + " ";
+        return ep.Endpoint.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
+            ? ep.Endpoint[prefix.Length..]
+            : ep.Endpoint;
+    }
+
+    private static string MethodCss(string method) => method.ToUpperInvariant() switch
+    {
+        "GET" => "get",
+        "POST" => "post",
+        "PUT" or "PATCH" => "put",
+        "DELETE" => "del",
+        _ => "",
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        gen++;
+        Sim.Changed -= OnChanged;
+        DataMode.Changed -= OnChanged;
+        Phone.Changed -= OnPhoneChanged;
+        debounceCts?.Cancel();
+        debounceCts?.Dispose();
+        liveLoopCts?.Cancel();
+        liveLoopCts?.Dispose();
+        await Task.CompletedTask;
+    }
+}

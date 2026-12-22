@@ -1,0 +1,123 @@
+@* Share the overview's card layout, with planned rates and declared steps available before a run. *@
+@using System.Globalization
+@using Beesharp.Services
+@using Beesharp.Services.Scenarios
+
+@{
+    var rate = Config.EffectiveRatePerMinute();
+    var share = TotalPlanRate > 0 ? Math.Clamp(rate / TotalPlanRate * 100.0, 0, 100) : 0;
+    var shareLabel = share is > 0 and < 1 ? "<1%" : $"{Math.Round(share)}%";
+    var patLabel = Config.Pattern == SpawningPattern.Bursts
+        ? $"Bursts · {Config.BeesPerBurst} × {Format.Rate(Config.BurstsPerMinute)}/min"
+        : "Linear";
+    var capLabel = !InspectMode ? null
+        : Config.MaxInFlight is > 0 ? $"cap {Config.MaxInFlight.Value}"
+        : PlanMaxConcurrency is > 0 ? $"plan cap {PlanMaxConcurrency.Value}"
+        : "no cap";
+    var detail = capLabel is null ? patLabel : $"{patLabel} · {capLabel}";
+    var label = string.IsNullOrWhiteSpace(Config.Label) ? Config.ScenarioId : Config.Label;
+    var parameters = new CardParameters(Scenario?.Spec, Config.Parameters, InspectMode);
+    var steps = Scenario?.Steps;
+}
+
+<article class="pe-card pe-surface @(Selected ? "selected" : "") @(InspectMode ? "pe-card-inspect" : "")"
+         data-ui-target="@($"scenario:{Index + 1}")"
+         role="@(InspectMode ? "region" : "button")"
+         tabindex="@(InspectMode ? null : 0)"
+         aria-pressed="@(InspectMode ? null : Aria.Bool(Selected))"
+         aria-label="@(InspectMode ? $"Parameters for {label}" : $"{label}: {Format.Rate(rate)} bees per minute. Click to configure.")"
+         @onclick="OnCardClick"
+         @onclick:stopPropagation="@InspectMode"
+         @onkeydown="OnKey">
+
+    <div class="pe-head sc-head">
+        <ScenarioCardTitle Label="@label" Detail="@detail" ScenarioType="@(Scenario?.Name ?? Config.ScenarioId)" />
+        @if (InspectMode && OnClose.HasDelegate)
+        {
+            <button type="button" class="icon-btn pe-act" @onclick="() => OnClose.InvokeAsync()" aria-label="Close">✕</button>
+        }
+        else if (ShowActions)
+        {
+            <div class="pe-actions" @onclick:stopPropagation="true">
+                <button type="button" class="icon-btn pe-act" disabled="@Disabled" title="Duplicate @label" aria-label="Duplicate @label"
+                        @onclick="() => OnDuplicate.InvokeAsync(Index)">
+                    <svg class="yt-ico xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                </button>
+                <button type="button" class="icon-btn pe-act danger" disabled="@Disabled" title="Remove @label" aria-label="Remove @label"
+                        @onclick="() => OnDelete.InvokeAsync(Index)">
+                    <svg class="yt-ico xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg>
+                </button>
+            </div>
+        }
+    </div>
+
+    @if (InspectMode && !string.IsNullOrWhiteSpace(Scenario?.Description))
+    {
+        <ScenarioDescription Text="@Scenario.Description" />
+    }
+
+    <div class="sc-body">
+        <div class="sc-figs">
+            <span class="sc-big">@Format.Rate(rate)<small>bees/min</small></span>
+            <span class="spacer"></span>
+            <span class="sc-count pe-share" title="Share of total planned bees per minute">@shareLabel of plan</span>
+        </div>
+        <div class="sc-hbar pe-share-track" aria-hidden="true">
+            <i style="width:@(share.ToString("0.##", CultureInfo.InvariantCulture))%"></i>
+        </div>
+
+        @if (parameters.Lines.Count > 0 || parameters.Hidden > 0)
+        {
+            <div class="pe-spec-grid">
+                @foreach (var line in parameters.Lines)
+                {
+                    <div class="pe-spec-item @(line.Heading ? "pe-spec-heading" : "")" style="padding-left:@(line.Depth * 12)px">
+                        <span class="pe-spec-k" title="@line.Label">@line.Label</span>
+                        @if (!line.Heading)
+                        {
+                            <span class="pe-spec-v" title="@line.Value">@line.Value</span>
+                        }
+                    </div>
+                }
+                @if (parameters.Hidden > 0)
+                {
+                    <span class="pe-spec-more">@parameters.Hidden more @(parameters.Hidden == 1 ? "value" : "values")</span>
+                }
+            </div>
+        }
+
+        @if (steps is { Count: > 0 })
+        {
+            <ol class="sls compact pe-steps" aria-label="Declared scenario steps">
+                @for (var i = 0; i < steps.Count; i++)
+                {
+                    var st = steps[i];
+                    <li class="sls-row">
+                        <span class="sls-no" aria-hidden="true">@(i + 1)</span>
+                        <span class="sls-name" title="@st.Name">@st.Name@(st.Times is { } times and > 1 ? $" ×{times}" : "")</span>
+                    </li>
+                }
+            </ol>
+        }
+    </div>
+</article>
+
+@code {
+    [Parameter, EditorRequired] public int Index { get; set; }
+    [Parameter, EditorRequired] public ScenarioRunConfig Config { get; set; } = default!;
+    [Parameter] public IScenario? Scenario { get; set; }
+    [Parameter] public double TotalPlanRate { get; set; }
+    [Parameter] public bool Selected { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public bool ShowActions { get; set; } = true;
+    [Parameter] public bool InspectMode { get; set; }
+    [Parameter] public int? PlanMaxConcurrency { get; set; }
+    [Parameter] public EventCallback<int> OnSelect { get; set; }
+    [Parameter] public EventCallback<int> OnDuplicate { get; set; }
+    [Parameter] public EventCallback<int> OnDelete { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private Task OnCardClick() => InspectMode ? Task.CompletedTask : OnSelect.InvokeAsync(Index);
+
+    private Task OnKey(KeyboardEventArgs e) => !InspectMode && e.Key is "Enter" or " " ? OnSelect.InvokeAsync(Index) : Task.CompletedTask;
+}

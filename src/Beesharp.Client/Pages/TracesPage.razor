@@ -1,0 +1,700 @@
+@page "/traces"
+@layout MainLayout
+@using Microsoft.AspNetCore.Components.Sections
+@implements IDisposable
+@inject HttpClient Http
+@inject ApiRunSource ApiRun
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+<SectionContent SectionName="trace-link">
+    @if (!busy && run is not null)
+    {
+        <CopyButton Title="Copy link" Caption="Copy link" GetText="ShareTrace" />
+    }
+</SectionContent>
+<PageTitle>Downstream traces · Beesharp</PageTitle>
+<section class="tx tnum @(railCollapsed ? "rail-off" : "") @(pin != null ? "has-pin" : "")" aria-label="Downstream traces">
+    <PageFilter Label="saved traces" @bind-Value="filter" />
+    <aside class="tx-rail" aria-label="Saved traces">
+        <div class="tx-rail-head">
+            <label class="tx-field tx-run-field"><span>Run</span>
+                <select value="@run" @onchange="e => Go(e.Value?.ToString(), null)">
+                    @if (!runs.Any(r => r.RunId == run)) { <option value="@run">@run</option> }
+                    @foreach (var r in runs)
+                    {
+                        <option value="@r.RunId">@r.StartedUtc.ToLocalTime().ToString("dd MMM · HH:mm:ss") · @r.StoredTraceCount stored</option>
+                    }
+                </select>
+            </label>
+            @if (run != null && stored.Count > 0)
+            {
+                var slowCount = stored.Count(HasSlow);
+                var failCount = stored.Count(HasFailed);
+                <div class="tx-rail-meta">
+                    <div class="tx-chips" role="group" aria-label="Filter saved traces">
+                        <button type="button" class="yt-chip @(kindFilter == TraceKindFilter.All ? "on" : "")"
+                                aria-pressed="@Aria.Bool(kindFilter == TraceKindFilter.All)"
+                                @onclick="() => kindFilter = TraceKindFilter.All">All <b>@stored.Count</b></button>
+                        @if (failCount > 0)
+                        {
+                            <button type="button" class="yt-chip tx-chip-bad @(kindFilter == TraceKindFilter.Failed ? "on" : "")"
+                                    aria-pressed="@Aria.Bool(kindFilter == TraceKindFilter.Failed)"
+                                    @onclick="() => kindFilter = TraceKindFilter.Failed">Failed <b>@failCount</b></button>
+                        }
+                        @if (slowCount > 0)
+                        {
+                            <button type="button" class="yt-chip tx-chip-slow @(kindFilter == TraceKindFilter.Slow ? "on" : "")"
+                                    aria-pressed="@Aria.Bool(kindFilter == TraceKindFilter.Slow)"
+                                    @onclick="() => kindFilter = TraceKindFilter.Slow">Slow <b>@slowCount</b></button>
+                        }
+                    </div>
+                    @if (!string.IsNullOrWhiteSpace(filter))
+                    {
+                        <button type="button" class="tx-filter-tag" title="Clear search filter" @onclick='() => filter = ""'>
+                            “@filter.Trim()” <span aria-hidden="true">×</span>
+                        </button>
+                    }
+                </div>
+            }
+        </div>
+        @if (run != null && stored.Count > 0)
+        {
+            var visibleSaved = stored.Where(Matches).ToList();
+            <div class="tx-results">
+                @foreach (var item in visibleSaved)
+                {
+                    var worst = item.SelectedFor.Select(ReasonSpeed).DefaultIfEmpty().Max();
+                    var reason = item.SelectedFor.FirstOrDefault(r => ReasonSpeed(r) == worst);
+                    <button type="button" class="tx-entry" title="@item.TraceId" aria-pressed="@Aria.Bool(item.Sequence + 1 == bee)" @onclick="() => Go(run, item.Sequence + 1)">
+                        <span class="tx-entry-top">
+                            <strong class="@AlertClass(worst)">B@(item.Sequence + 1)</strong>
+                            <span class="tx-scenario">@item.EntryLabel</span>
+                            <span class="tx-duration">@(item.BeeDurationMs is double duration ? Ms(duration) : "")</span>
+                        </span>
+                        <span class="tx-entry-meta">
+                            <span class="tx-entry-reasons" title="@string.Join(" · ", item.SelectedFor)">@reason</span>
+                            <span class="tx-entry-spans">@item.SpanCount spans@(item.Truncated ? " · partial" : "")</span>
+                        </span>
+                    </button>
+                }
+                @if (visibleSaved.Count == 0) { <p class="muted tx-rail-empty">No stored traces match this filter.</p> }
+            </div>
+        }
+        else if (!busy && run != null && indexReady)
+        {
+            <div class="tx-empty">
+                <strong>No traces stored in Beesharp for this run.</strong>
+                <span>Open a bee to check for an on-demand trace. For future runs, set <code>TraceStore.Url</code> in the run environment to save selected traces.</span>
+            </div>
+        }
+    </aside>
+
+    <SidebarResizer CssVar="--tx-rail-w" Side="left" Min="210" SidebarSelector=".tx-rail" Label="saved traces" VarClass="sb-tx-rail-w" Collapsed="railCollapsed" OnToggle="() => railCollapsed = !railCollapsed" />
+    <div class="tx-work">
+        <div class="tx-bar tx-controls">
+            <button type="button" class="icon-btn tx-rail-toggle"
+                    aria-label="@(railCollapsed ? "Show saved traces" : "Hide saved traces")"
+                    aria-pressed="@Aria.Bool(!railCollapsed)"
+                    title="@(railCollapsed ? "Show saved traces" : "Hide saved traces")"
+                    @onclick="() => railCollapsed = !railCollapsed">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/>
+                </svg>
+            </button>
+            @if (!string.IsNullOrEmpty(Branch))
+            {
+                <button type="button" class="btn ghost small tx-back-btn" title="Go back" @onclick="GoBack">← Back</button>
+            }
+            @if (trace is { Found: true } && rows.Count > 0)
+            {
+                <div class="tx-who">
+                    <strong>B@(bee)</strong>
+                    <strong class="tx-scenario" title="@ScenarioName">@ScenarioName</strong>
+                    <span>@rows.Count @(rows.Count == 1 ? "span" : "spans")</span>
+                    <span>@Ms(end - start)</span>
+                    @if (trace.SelectedFor.Contains("on demand"))
+                    {
+                        <span class="tx-ondemand">Jaeger · unsaved</span>
+                    }
+                </div>
+            }
+            @if (selected != null && steps.Count > 0)
+            {
+                <div class="tx-bar-right">
+                    <label class="tx-field"><span>Step</span>
+                        <select aria-label="Isolate step" class="@AlertClass(stepSpeeds.GetValueOrDefault(StepSelection))" value="@StepSelection" @onchange="e => ChooseStep(e.Value?.ToString())">
+                            <option value="">All steps</option>
+                            @if (StepSelection == "branch") { <option value="branch" disabled>Focused branch</option> }
+                            @foreach (var step in steps)
+                            {
+                                <option class="@AlertClass(stepSpeeds[step.SpanId])" value="@step.SpanId">@StepLabel(step)</option>
+                            }
+                        </select>
+                    </label>
+                    @if (NextSlowStep() is { } next)
+                    {
+                        <button type="button" class="btn ghost small tx-jump" title="Isolate @next.Name" @onclick="() => ChooseStep(next.SpanId)">@(StepSelection == "" ? "Show slow step" : "Next slow step") →</button>
+                    }
+                </div>
+            }
+        </div>
+
+        @if (busy)
+        {
+            <div class="tx-status" role="status">Loading trace…</div>
+        }
+        else if (message != null && (trace is not { Found: true } || rows.Count == 0))
+        {
+            <div class="tx-status" role="status">@message</div>
+        }
+
+        @if (trace is { Found: true } && selected != null && rows.Count > 0)
+        {
+            @if (message != null || trace.Note != null)
+            {
+                <div class="tx-banner muted" role="status">@(message ?? trace.Note)</div>
+            }
+            <div class="tx-stage">
+                <div class="tx-list" @onscroll="ClearHover" @onmouseleave="ClearHover">
+                    <div class="tx-row tx-head muted">
+                        <span>Operation</span>
+                        <span class="tx-service">Service</span>
+                        <span class="tx-axis">@Ms(start)<span>@Ms(end)</span></span>
+                        <span class="tx-time">Duration</span>
+                        <span class="tx-self" title="Time outside child spans">Self</span>
+                    </div>
+                    @foreach (var s in rows)
+                    {
+                        var hasChildren = tree.HasChildren(s.SpanId);
+                        var ownSpeed = TraceTree.ClassifySpeed(s);
+                        var childWorst = hasChildren ? tree.DescendantWorstSpeed(s.SpanId) : SpanSpeed.Fast;
+                        var childAlert = childWorst > SpanSpeed.Fast && childWorst > ownSpeed ? childWorst : SpanSpeed.Fast;
+                        var childAlertCss = childAlert == SpanSpeed.Failed ? "has-fail" : childAlert == SpanSpeed.Slow ? "has-slow" : "";
+                        var childAlertTip = childAlert == SpanSpeed.Failed ? "Contains a failed child span" : childAlert == SpanSpeed.Slow ? "Contains a slow child span" : null;
+                        <div data-span-row="@s.SpanId" class="tx-row tx-item @(TraceTree.IsStep(s) ? "tx-step" : "") @(selected == s ? "picked" : "")"
+                             role="button"
+                             tabindex="0"
+                             aria-label="@(childAlertTip == null ? Tip(s) : $"{Tip(s)} · {childAlertTip}")"
+                             @onclick="() => SelectSpan(s)"
+                             @onkeyup="e => OnRowKey(e, s)"
+                             @onmouseenter="e => OnHover(s, e)"
+                             @onmousemove="e => OnHoverMove(s, e)"
+                             @onmouseleave="() => OnLeave(s)">
+                            <div class="tx-name" style="--depth:@Math.Min(8, s.Depth - minDepth)">
+                                <span class="tx-label">@TracePercentiles.Operation(s)</span>
+                                <small class="tx-inline-service" style="color:@ServiceColor(s)">@s.Service</small>
+                            </div>
+                            <small class="tx-service" style="color:@ServiceColor(s)">@s.Service</small>
+                            <span class="tx-track"><i data-span-bar="@s.SpanId" class="@childAlertCss" style="@Bar(s)"></i></span>
+                            <span class="tx-time">
+                                @if (ownSpeed is SpanSpeed.Slow or SpanSpeed.Failed)
+                                {
+                                    <strong style="color:@Color(s)">@ownSpeed</strong>
+                                }
+                                @Ms(s.DurationMs)
+                            </span>
+                            <span class="tx-self">@Ms(s.SelfMs)</span>
+                        </div>
+                    }
+                </div>
+                @if (pin != null)
+                {
+                    <div @key="pin" id="span-details" class="tx-pinned" role="region" aria-label="Span details" @onkeydown='e => { if (e.Key == "Escape") pin = null; }'>
+                        <SpanInspector Span="selected" ServiceColor="@ServiceColor(selected)" Pinned="true" TraceId="@trace.TraceId"
+                                       Spans="trace.Spans" Close="() => pin = null"
+                                       Copy="() => CopySpanAsync(selected)" Copied="@(copiedSpanId == selected.SpanId)"
+                                       Focus="@(selected.SpanId == Branch ? default : EventCallback.Factory.Create(this, () => FocusBranch(selected.SpanId)))">
+                            <SpanBenchmarks Trace="trace" Span="selected" Bee="bee" Branch="@Branch" Previous="comparison" Jump="JumpToExample" />
+                        </SpanInspector>
+                    </div>
+                }
+            </div>
+            @if (pin == null && hovered is { } h)
+            {
+                var anchorY = popHasBar ? (popBarTop + popBarBottom) / 2.0 : hoverY;
+                var placeAbove = anchorY >= viewportH * 0.52;
+                <div class="tx-popover @(placeAbove ? "above" : "below")" style="@PopoverStyle(placeAbove)" role="tooltip">
+                    <div class="tx-pop-body">
+                        <SpanInspector Span="h" ServiceColor="@ServiceColor(h)" />
+                    </div>
+                </div>
+            }
+        }
+    </div>
+</section>
+
+@code {
+    [SupplyParameterFromQuery(Name = "run")] public string? RunId { get; set; }
+    [SupplyParameterFromQuery(Name = "bee")] public int? BeeNumber { get; set; }
+    [SupplyParameterFromQuery(Name = "branch")] public string? Branch { get; set; }
+    [SupplyParameterFromQuery(Name = "span")] public string? Span { get; set; }
+    [SupplyParameterFromQuery(Name = "traceId")] public string? TraceId { get; set; }
+    [SupplyParameterFromQuery(Name = "q")] public string? Search { get; set; }
+    [SupplyParameterFromQuery(Name = "show")] public string? Show { get; set; }
+    private string? run, message;
+    private int bee, minDepth;
+    private enum TraceKindFilter { All, Failed, Slow }
+    private bool busy, indexReady, railCollapsed;
+    private TraceKindFilter kindFilter;
+    private string filter = "";
+    private static bool HasFailed(TraceFetchDto item) => item.SelectedFor.Any(r => ReasonSpeed(r) == SpanSpeed.Failed);
+    private static bool HasSlow(TraceFetchDto item) => item.SelectedFor.Any(r => ReasonSpeed(r) == SpanSpeed.Slow);
+    private bool Matches(TraceFetchDto item)
+    {
+        if (kindFilter == TraceKindFilter.Failed && !HasFailed(item)) return false;
+        if (kindFilter == TraceKindFilter.Slow && !HasSlow(item)) return false;
+        var q = filter.Trim();
+        return q.Length == 0 || $"B{item.Sequence + 1}".Contains(q, StringComparison.OrdinalIgnoreCase)
+            || item.EntryLabel?.Contains(q, StringComparison.OrdinalIgnoreCase) == true
+            || item.TraceId.Contains(q, StringComparison.OrdinalIgnoreCase)
+            || item.SelectedFor.Any(reason => reason.Contains(q, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private string? ScenarioName => stored.FirstOrDefault(t => t.Sequence + 1 == bee)?.EntryLabel
+        ?? trace?.Spans.FirstOrDefault(s => s.Attributes?.ContainsKey("beesharp.scenario.id") == true)?.Attributes?["beesharp.scenario.id"];
+
+    private double start, end;
+    private List<StoredRunSummary> runs = [];
+    private List<TraceFetchDto> stored = [];
+    private TraceViewDto? trace;
+    private TraceSpanViewDto? selected, hovered, pendingHover;
+    private double hoverX, hoverY, popAnchorX, popBarTop, popBarBottom, viewportW = 1280, viewportH = 820;
+    private bool popHasBar;
+    private CancellationTokenSource? hoverDelayCts;
+    private List<TraceSpanViewDto> rows = [];
+    private TraceTree tree = new([]);
+    private List<TraceSpanViewDto> steps = [];
+    private readonly Dictionary<string, SpanSpeed> stepSpeeds = new();
+    private readonly Dictionary<string, string> serviceColors = new(StringComparer.Ordinal);
+
+    private string StepSelection => string.IsNullOrEmpty(Branch) ? "" : stepSpeeds.ContainsKey(Branch) ? Branch : "branch";
+    private Task ChooseStep(string? id) => string.IsNullOrEmpty(id) ? Go(run, bee) : FocusBranch(id);
+
+    private static SpanSpeed ReasonSpeed(string reason) => reason switch
+    {
+        "failed" => SpanSpeed.Failed,
+        _ when reason.StartsWith("slowest ", StringComparison.Ordinal) || reason.StartsWith("slow ", StringComparison.Ordinal) => SpanSpeed.Slow,
+        _ => SpanSpeed.Neutral
+    };
+
+    private static string? AlertClass(SpanSpeed speed) => speed switch
+    {
+        SpanSpeed.Slow => "tx-slow",
+        SpanSpeed.Failed => "tx-failed",
+        _ => null
+    };
+
+    private string StepLabel(TraceSpanViewDto step)
+    {
+        var speed = stepSpeeds[step.SpanId];
+        var prefix = speed is SpanSpeed.Failed or SpanSpeed.Slow ? $"{speed} · " : "";
+        return $"{prefix}{step.Name} · {Ms(step.DurationMs)}";
+    }
+
+    private TraceSpanViewDto? NextSlowStep()
+    {
+        var current = steps.FindIndex(s => s.SpanId == Branch);
+        return steps.Skip(current + 1).Concat(steps.Take(Math.Max(0, current)))
+            .FirstOrDefault(s => stepSpeeds[s.SpanId] == SpanSpeed.Slow);
+    }
+
+    private string ServiceColor(TraceSpanViewDto span) => serviceColors[span.Service];
+
+    private void IndexTrace(IReadOnlyList<TraceSpanViewDto> spans)
+    {
+        // Keep the entire bee's step choices and service colours while focusing a branch.
+        var fullTree = new TraceTree(spans);
+        steps = spans.Where(TraceTree.IsStep).ToList();
+        stepSpeeds.Clear();
+        foreach (var step in steps)
+            stepSpeeds[step.SpanId] = step.IsError ? SpanSpeed.Failed : fullTree.DescendantWorstSpeed(step.SpanId);
+
+        serviceColors.Clear();
+        string[] palette = ["#93c5fd", "#c4a4ff", "#67e8e4", "#f0a8e8", "#a5b4fc"];
+        foreach (var service in spans.Select(s => s.Service).Distinct(StringComparer.Ordinal))
+        {
+            var i = serviceColors.Count;
+            serviceColors[service] = i < palette.Length ? palette[i] : $"hsl({175 + i * 47 % 150} 80% 78%)";
+        }
+    }
+    private readonly Stack<string?> branchStack = new();
+    private CancellationTokenSource? loading;
+
+    private Task Go(string? id, int? n, string? branch = null, bool keepHistory = false)
+    {
+        if (!keepHistory) branchStack.Clear();
+        if (string.IsNullOrEmpty(id)) return LoadAsync();
+        var url = TraceLink.Href(id, n, branch);
+        if (Nav.Uri == Nav.ToAbsoluteUri(url).AbsoluteUri) return LoadAsync();
+        Nav.NavigateTo(url);
+        return Task.CompletedTask;
+    }
+    private Task FocusBranch(string spanId)
+    {
+        branchStack.Push(Branch);
+        return Go(run, bee, spanId, keepHistory: true);
+    }
+    private Task GoBack()
+    {
+        if (comparison?.Target != null) return JumpToExample(comparison with { Target = null });
+        var previous = branchStack.Count > 0 ? branchStack.Pop() : null;
+        return Go(run, bee, previous, keepHistory: true);
+    }
+    protected override Task OnParametersSetAsync() => LoadAsync();
+
+    private (string? Run, int Bee, string Filter, TraceKindFilter Kind)? revealed;
+    private object? revealedPin;
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!busy && pin != null && revealedPin != pin)
+        {
+            revealedPin = pin;
+            try { await JS.InvokeVoidAsync("revealTraceSpan"); }
+            catch (JSDisconnectedException) { }
+        }
+        if (busy || stored.Count == 0 || revealed == (run, bee, filter, kindFilter)) return;
+        revealed = (run, bee, filter, kindFilter);
+        try { await JS.InvokeVoidAsync("revealSavedTrace"); }
+        catch (JSDisconnectedException) { }
+    }
+
+    private string ShareTrace()
+    {
+        var path = TraceLink.Href(run!, null, null);
+        if (selected is not null && trace is not null)
+        {
+            path = TraceLink.Href(run!, null, Branch, pin is null ? null : selected.SpanId)
+                + "&traceId=" + Uri.EscapeDataString(trace.TraceId);
+        }
+        if (!string.IsNullOrEmpty(filter)) path += "&q=" + Uri.EscapeDataString(filter);
+        if (kindFilter != TraceKindFilter.All) path += "&show=" + kindFilter.ToString().ToLowerInvariant();
+        return Nav.ToAbsoluteUri(RunLink.Share(run!, path)!).AbsoluteUri;
+    }
+
+    private async Task LoadAsync()
+    {
+        Dispose();
+        loading = new();
+        var ct = loading.Token;
+        busy = true;
+        message = null;
+        var jump = pendingComparison;
+        pendingComparison = comparison = null;
+        pin = null;
+        selected = null;
+        ClearHover();
+        try
+        {
+            if (runs.Count == 0)
+            {
+                var recent = await ApiRun.ListRunsAsync(500, ct);
+                ct.ThrowIfCancellationRequested();
+                runs = recent;
+            }
+            var latest = runs.FirstOrDefault();
+            var id = RunId ?? (Collecting(latest) ? latest?.RunId : null) ?? runs.FirstOrDefault(r => r.StoredTraceCount > 0)?.RunId ?? (string.IsNullOrEmpty(ApiRun.CurrentRunId) ? runs.FirstOrDefault()?.RunId : ApiRun.CurrentRunId);
+            if (string.IsNullOrEmpty(id)) { message = "Open a recorded run to inspect its traces."; return; }
+            var path = $"api/runs/{Uri.EscapeDataString(id)}/traces";
+            if (run != id || !indexReady)
+            {
+                if (run != id)
+                {
+                    filter = Search ?? "";
+                    kindFilter = Show switch { "failed" => TraceKindFilter.Failed, "slow" => TraceKindFilter.Slow, _ => TraceKindFilter.All };
+                }
+                run = id;
+                stored = [];
+                indexReady = false;
+                var index = await Http.GetFromJsonAsync<List<TraceFetchDto>>(path, ct);
+                ct.ThrowIfCancellationRequested();
+                stored = index ?? [];
+                indexReady = true;
+            }
+            bee = BeeNumber ?? (stored.FirstOrDefault()?.Sequence + 1 ?? 1);
+            if (TraceId == null && BeeNumber == null && stored.Count == 0) { trace = null; return; }
+            var traceKey = TraceAnalytics.ParseKey(TraceId)?.TraceId;
+            if (TraceId != null && traceKey == null) { message = "Enter a 32-character hexadecimal trace ID."; return; }
+            var saved = traceKey != null
+                ? stored.FirstOrDefault(t => string.Equals(t.TraceId, traceKey, StringComparison.OrdinalIgnoreCase))
+                : stored.FirstOrDefault(t => t.Sequence + 1 == bee);
+            if (saved != null) bee = saved.Sequence + 1;
+            if (trace?.RunId != id || !trace.Found || (traceKey != null ? trace.TraceId != traceKey : trace.Sequence != bee - 1))
+            {
+                var lookup = saved == null ? "&lookup=true" : "";
+                var key = traceKey ?? $"B{bee}";
+                var response = await Http.GetFromJsonAsync<TraceViewDto>($"{path}/{key}?maxSpans={TracePercentiles.ViewLimit}{lookup}", ct);
+                ct.ThrowIfCancellationRequested();
+                trace = response;
+                if (trace?.Found == true) IndexTrace(trace.Spans);
+            }
+            if (traceKey != null)
+            {
+                if (trace?.Sequence is not int seq) { message = "Trace ID not found in this run."; return; }
+                bee = seq + 1;
+            }
+            if (trace?.Found != true || trace.Spans.Count == 0)
+            {
+                message = trace?.ReasonText ?? "No spans were recorded for this bee.";
+                return;
+            }
+            rows = trace.Spans.ToList();
+            if (!string.IsNullOrEmpty(Branch))
+            {
+                var i = rows.FindIndex(s => s.SpanId == Branch);
+                if (i < 0) message = "That span is missing from the available trace. Showing the whole bee.";
+                else rows = [rows[i], .. rows.Skip(i + 1).TakeWhile(s => s.Depth > rows[i].Depth)];
+            }
+            selected = rows.FirstOrDefault(s => s.SpanId == Span) ?? rows[0];
+            LayoutRows();
+            if (selected.SpanId == Span)
+            {
+                comparison = jump;
+                pin = new object();
+            }
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { message = TraceId != null ? "Trace ID not found in this run." : "Bee or run unavailable. Choose another bee."; }
+        catch (Exception) { message = "Could not load traces. Check the connection and try again."; }
+        finally
+        {
+            if (!ct.IsCancellationRequested)
+            {
+                busy = false;
+                if (indexReady && run != null && runs.FirstOrDefault()?.RunId == run && Collecting(runs[0]))
+                    _ = FollowTracesAsync(run, ct);
+            }
+        }
+    }
+
+    // The final fetch continues for up to two minutes after a run finishes.
+    private static bool Collecting(StoredRunSummary? summary) =>
+        summary != null && (summary.FinishedUtc == null || summary.FinishedUtc > DateTimeOffset.UtcNow.AddMinutes(-2));
+
+    private async Task FollowTracesAsync(string id, CancellationToken ct)
+    {
+        try
+        {
+            using var timer = new PeriodicTimer(TimeSpan.FromSeconds(2));
+            while (await timer.WaitForNextTickAsync(ct))
+            {
+                var latest = (await ApiRun.ListRunsAsync(1, ct)).FirstOrDefault();
+                if (ct.IsCancellationRequested || latest == null || latest.RunId != id) return;
+                runs[0] = latest;
+                if (latest.StoredTraceCount != stored.Count)
+                {
+                    var path = $"api/runs/{Uri.EscapeDataString(id)}/traces";
+                    var index = await Http.GetFromJsonAsync<List<TraceFetchDto>>(path, ct);
+                    if (ct.IsCancellationRequested || index == null) return;
+                    stored = index;
+                    // Open the first arrival or a previously missing deep link. Leave an
+                    // inspected branch, its pinned span and the user's scroll position alone.
+                    if (trace?.Found != true && stored.Any(t => TraceId != null
+                            ? string.Equals(t.TraceId, TraceId, StringComparison.OrdinalIgnoreCase)
+                            : BeeNumber == null || t.Sequence + 1 == BeeNumber))
+                    {
+                        await LoadAsync();
+                        if (run == id) StateHasChanged();
+                        return;
+                    }
+                    StateHasChanged();
+                }
+                if (!Collecting(latest) || latest.FinishedUtc != null && stored.Count >= latest.TotalBees) return;
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (HttpRequestException) { }
+    }
+
+    private void LayoutRows()
+    {
+        tree = new TraceTree(rows);
+        minDepth = rows.Min(s => s.Depth);
+        start = rows.Min(s => s.StartOffsetMs);
+        end = rows.Max(s => s.StartOffsetMs + s.DurationMs);
+    }
+    private static string Color(TraceSpanViewDto s) => TraceTree.SpeedColor(s);
+    private static string Ms(double n) => $"{n:0.##} ms";
+    private static string Tip(TraceSpanViewDto s) => $"{s.Service} · {TracePercentiles.Operation(s)} · {Ms(s.DurationMs)} · self {Ms(s.SelfMs)}";
+    private string Bar(TraceSpanViewDto s) => FormattableString.Invariant($"--t:{Color(s)};left:{100 * (s.StartOffsetMs - start) / Math.Max(.001, end - start)}%;width:{100 * s.DurationMs / Math.Max(.001, end - start)}%");
+    private SpanComparison? comparison, pendingComparison;
+
+    private Task JumpToExample(SpanComparison next)
+    {
+        var target = next.Target?.Example;
+        var id = target?.SpanId ?? next.Original[0].SpanId;
+        var url = TraceLink.Href(run!, target == null ? next.OriginalBee : target.Sequence + 1,
+            target == null ? next.OriginalBranch : id, id);
+        pendingComparison = next;
+        branchStack.Clear();
+        if (Nav.Uri == Nav.ToAbsoluteUri(url).AbsoluteUri) return LoadAsync();
+        Nav.NavigateTo(url);
+        return Task.CompletedTask;
+    }
+
+    private object? pin;
+    private void OnRowKey(KeyboardEventArgs e, TraceSpanViewDto s)
+    {
+        if (e.Key is "Enter" or " ") SelectSpan(s);
+    }
+    private void SelectSpan(TraceSpanViewDto s)
+    {
+        selected = s;
+        comparison = null;
+        pin = new object();
+        ClearHover();
+    }
+    private void OnHover(TraceSpanViewDto s, MouseEventArgs e)
+    {
+        StartHoverDwell(s, e.ClientX, e.ClientY);
+    }
+    private void OnHoverMove(TraceSpanViewDto s, MouseEventArgs e)
+    {
+        if ((hovered == s || pendingHover == s)
+            && Math.Abs(e.ClientX - hoverX) <= 4
+            && Math.Abs(e.ClientY - hoverY) <= 4)
+            return;
+        StartHoverDwell(s, e.ClientX, e.ClientY);
+    }
+    private void StartHoverDwell(TraceSpanViewDto s, double x, double y)
+    {
+        if (pin != null) return;
+        hoverX = x;
+        hoverY = y;
+        pendingHover = s;
+        hovered = null;
+        CancelHoverDelay();
+        var cts = new CancellationTokenSource();
+        hoverDelayCts = cts;
+        _ = ShowHoverAfterDelayAsync(s, cts.Token);
+    }
+    private async Task ShowHoverAfterDelayAsync(TraceSpanViewDto s, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(550, ct);
+            if (ct.IsCancellationRequested || pendingHover != s) return;
+            popHasBar = false;
+            try
+            {
+                var safeId = s.SpanId.Replace("\\", "\\\\").Replace("\"", "\\\"");
+                var rect = await JS.InvokeAsync<double[]?>("beesharpPhone.rect", ct, $"[data-span-row=\"{safeId}\"]");
+                if (rect is { Length: >= 6 } && rect[0] > 0 && rect[1] > 0 && rect[4] > rect[2])
+                {
+                    viewportW = rect[0];
+                    viewportH = rect[1];
+                    popAnchorX = hoverX;
+                    popBarTop = rect[3];
+                    popBarBottom = rect[5];
+                    popHasBar = true;
+                }
+            }
+            catch { }
+            if (!popHasBar)
+            {
+                try
+                {
+                    var vp = await JS.InvokeAsync<double[]>("beesharpPhone.vp", ct);
+                    if (vp is { Length: >= 2 } && vp[0] > 0 && vp[1] > 0)
+                    {
+                        viewportW = vp[0];
+                        viewportH = vp[1];
+                    }
+                }
+                catch { }
+            }
+            if (ct.IsCancellationRequested || pendingHover != s) return;
+            hovered = s;
+            await InvokeAsync(StateHasChanged);
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+    private void OnLeave(TraceSpanViewDto s)
+    {
+        if (pendingHover == s) { pendingHover = null; CancelHoverDelay(); }
+        if (hovered == s) hovered = null;
+    }
+    private void ClearHover()
+    {
+        pendingHover = null;
+        hovered = null;
+        CancelHoverDelay();
+    }
+    private void CancelHoverDelay()
+    {
+        hoverDelayCts?.Cancel();
+        hoverDelayCts?.Dispose();
+        hoverDelayCts = null;
+    }
+    private string PopoverStyle(bool placeAbove)
+    {
+        var popW = Math.Min(352, Math.Max(220, viewportW - 24));
+        var anchorX = popHasBar ? popAnchorX : hoverX;
+        var left = Math.Clamp(anchorX - popW / 2.0, 12, Math.Max(12, viewportW - popW - 12));
+        var arrowX = Math.Clamp(anchorX - left, 18, popW - 18);
+        if (placeAbove)
+        {
+            var topEdge = popHasBar ? popBarTop : hoverY - 12;
+            var bottom = Math.Max(12, viewportH - topEdge + 12);
+            var maxH = Math.Max(120, Math.Min(360, topEdge - 24));
+            return FormattableString.Invariant($"left:{left:0}px;bottom:{bottom:0}px;max-height:{maxH:0}px;--arrow-x:{arrowX:0}px");
+        }
+        var bottomEdge = popHasBar ? popBarBottom : hoverY + 12;
+        var top = Math.Max(12, bottomEdge + 12);
+        var maxHBelow = Math.Max(120, Math.Min(360, viewportH - top - 12));
+        return FormattableString.Invariant($"left:{left:0}px;top:{top:0}px;max-height:{maxHBelow:0}px;--arrow-x:{arrowX:0}px");
+    }
+    private string? copiedSpanId;
+    private CancellationTokenSource? copyResetCts;
+
+    private async Task CopySpanAsync(TraceSpanViewDto s)
+    {
+        var text = TraceTree.FormatSpanText(s, trace?.Spans, trace?.TraceId);
+        var ok = false;
+        try
+        {
+            await using var mod = await JS.InvokeAsync<IJSObjectReference>("import", "./clipboard.js");
+            ok = await mod.InvokeAsync<bool>("copy", text);
+        }
+        catch { ok = false; }
+
+        if (!ok) return;
+        copiedSpanId = s.SpanId;
+        CancelCopyReset();
+        var cts = new CancellationTokenSource();
+        copyResetCts = cts;
+        _ = ClearCopyAfterDelayAsync(s.SpanId, cts.Token);
+    }
+
+    private async Task ClearCopyAfterDelayAsync(string spanId, CancellationToken ct)
+    {
+        try
+        {
+            await Task.Delay(1600, ct);
+            if (!ct.IsCancellationRequested && copiedSpanId == spanId)
+            {
+                copiedSpanId = null;
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (OperationCanceledException) { }
+        catch (ObjectDisposedException) { }
+    }
+
+    private void CancelCopyReset()
+    {
+        copyResetCts?.Cancel();
+        copyResetCts?.Dispose();
+        copyResetCts = null;
+    }
+
+    public void Dispose()
+    {
+        CancelCopyReset();
+        CancelHoverDelay();
+        loading?.Cancel();
+        loading?.Dispose();
+        loading = null;
+    }
+}

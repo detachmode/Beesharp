@@ -1,0 +1,770 @@
+@* The scenario as its own page (brain 0059, 0020, 0017, 0021): three columns. Left: the name, one quiet line and the steps (they steer the rest). Middle: the filter chips,
+   one bounded bee chart (a bar per bee, or per time bucket when there are many) and the bee list. Right: the selected bee (BeePanel), always there.
+   Also used by the assistant's bee-set dialog (Selection): then there is no left column. *@
+@using System.Globalization
+@implements IDisposable
+@inject LogsLinks Logs
+@inject ViewSettings Settings
+@inject ScenarioCatalog Catalog
+@inject ApiRunSource ApiRun
+@inject DataModeState DataMode
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+@inject PhoneState Phone
+
+@{
+    var s = Snapshot;
+    var view = s.Scenarios[Index];
+    var stepsDecl = s.StepsOf(Index);   // the declared steps (brain 0056); none = the scenario looks as before
+    var hasSteps = stepsDecl.Any;
+    var allBees = s.Store.Bees(Index);
+    var bees = FilteredBees(allBees, view.Finished);   // the step / tail filter narrows the finished bees; without one this is the store's list
+    var fin = stepFilter is null && tailMs is null ? view.Finished : bees.Count;
+    curBees = bees;
+    var label = s.Labels[Index];
+    var actual = s.Elapsed > 0 ? view.Starts / (s.Elapsed / 60) : 0;
+    var target = s.Plan.Scenarios[Index].EffectiveRatePerMinute();
+    var shape = Format.Shape(s.Plan.Scenarios[Index]);
+    IReadOnlyList<RunningBee> runningRaw = s.BeesInFlight is { } rn && Index < rn.Length ? rn[Index] : [];
+    var runningAll = StepLogic.FilterRunning(runningRaw, stepFilter, s.Elapsed);
+    // The brushed time window (brain 0023, update 3): bees that started in [from, to). A window that reaches the live edge follows it (to = open).
+    // The view [vf, vt]: a following window keeps its width and slides with the live edge.
+    double vf = 0, vt = 0;
+    if (win is { } w0) { var sp0 = w0.To - w0.From; if (w0.Follow) { vt = s.Elapsed; vf = Math.Max(0, vt - sp0); } else { vf = w0.From; vt = w0.To; } }
+    var from = win is null ? double.NegativeInfinity : vf;
+    var to = win is { Follow: false } ? vt : double.PositiveInfinity;
+    IReadOnlyList<RunningBee> runningNow = win is null ? runningAll : runningAll.Where(r => r.StartedAt >= from && r.StartedAt < to).ToList();
+
+    var config = s.Plan.Scenarios[Index];
+    var interval = config.Pattern == SpawningPattern.Bursts && config.BurstsPerMinute > 0 ? 60.0 / config.BurstsPerMinute : 0;
+    var newCount = Math.Max(0, view.Starts - pausedStarts);
+    var stats = StatsFor(allBees, view.Finished, from, to);   // of the run (or the zoomed time frame), not of the step filter: the chips say what the whole run holds
+
+    var sideRows = SideRows(bees, fin, groupSel is null ? runningNow : runningAll, show, from, to);
+    // Nothing picked yet (or the filter changed): the first bee of the list is the selected one, and stays so (brain 0059). A bee in flight that finishes turns into its record below.
+    if (selected is null && selRunning is null && sideRows.Count > 0)
+    {
+        var first = sideRows[0];
+        if (first.IsRunning) { selRunning = first.Sequence; lastSelectedRunning = runningRaw.FirstOrDefault(r => r.Sequence == first.Sequence); autoSeq = first.Sequence; }
+        else if (first.Index >= 0 && first.Index < bees.Count) { selected = bees[first.Index]; autoSeq = first.Sequence; }
+    }
+    var selSeq = selected?.Sequence ?? selRunning;
+    RunningBee? panelRunning = selRunning is { } rq ? runningRaw.FirstOrDefault(r => r.Sequence == rq) ?? (lastSelectedRunning?.Sequence == rq ? lastSelectedRunning : null) : null;
+    var rowSeqs = sideRows.Select(r => r.Sequence).ToList();
+    var revealAt = selSeq is { } rsq ? sideRows.FindIndex(r => r.Sequence == rsq) : -1;
+    var runBy = runningRaw.Count == 0 ? null : runningRaw.ToDictionary(r => r.Sequence);
+    var phone = Phone.IsPhone && !Selection;
+    var shownTab = !hasSteps && tab == PhoneTab.Steps ? PhoneTab.Chart : tab;   // a scenario without steps has no Steps tab   // the phone layouts (brain 0059): three tabs, the bee in a bottom sheet
+    var selSequence = selSeq;
+}
+
+<div class="scn @(Selection ? "scn-set" : "") @(phone ? "scn-phone" : "")" data-tab="@(phone ? shownTab.ToString().ToLowerInvariant() : null)" tabindex="-1" @ref="root" @onkeydown="OnKey" role="presentation">
+    @if (phone)
+    {
+        <div class="scn-tabs" role="tablist" aria-label="Scenario view">
+            @if (hasSteps)
+            {
+                <button type="button" role="tab" class="scn-tab @(shownTab == PhoneTab.Steps ? "on" : "")" aria-selected="@Aria.Bool(shownTab == PhoneTab.Steps)" @onclick="() => SetTab(PhoneTab.Steps)">Steps</button>
+            }
+            <button type="button" role="tab" class="scn-tab @(shownTab == PhoneTab.Chart ? "on" : "")" aria-selected="@Aria.Bool(shownTab == PhoneTab.Chart)" @onclick="() => SetTab(PhoneTab.Chart)">Chart</button>
+            <button type="button" role="tab" class="scn-tab @(shownTab == PhoneTab.Bees ? "on" : "")" aria-selected="@Aria.Bool(shownTab == PhoneTab.Bees)" @onclick="() => SetTab(PhoneTab.Bees)">Bees<span class="n">@Format.Num(sideRows.Count)</span></button>
+            <span class="spacer"></span>
+            <div class="scn-tools">@ToolButtons</div>
+        </div>
+    }
+    @if (!Selection)
+    {
+        var dlgActive = s.Running || view.InFlight > 0;
+        var okPct = view.Finished > 0 ? Math.Max(0, (view.Finished - view.Failed) * 100.0 / view.Finished) : 100.0;
+        var scnTypeName = Index < s.Plan.Scenarios.Count ? Catalog.Find(s.Plan.Scenarios[Index].ScenarioId)?.Name : null;
+        var settingsLine = (scnTypeName is not null && !string.Equals(scnTypeName, label, StringComparison.OrdinalIgnoreCase) ? scnTypeName + " · " : "")
+            + (shape.Length > 0 ? $"Bursts · {shape}" : $"Linear · {Format.Rate(target)} {Terms.PerMinuteShort}");
+        <aside class="scn-left" aria-label="Scenario @label">
+            @if (!phone)
+            {
+                <div class="scn-namerow">
+                    <h1 id="scn-title" title="@label">@label</h1>
+                    <div class="scn-tools">@ToolButtons</div>
+                </div>
+            }
+            <p class="scn-line" title="@settingsLine">
+                @if (dlgActive)
+                {
+                    <button type="button" class="scn-fig run" @onclick="() => { SetShow(BeeShow.All); GoToBees(); }" title="Show the bees in flight first"><HexBadge Kind="spin" Size="18" />@Format.Num(view.InFlight) active</button>
+                    <span class="scn-sep" aria-hidden="true">·</span>
+                    <span class="tnum">@Format.Time(s.Elapsed)@(s.Plan.DurationSeconds > 0 ? $" / {Format.Time(s.Plan.DurationSeconds)}" : "")</span>
+                }
+                else
+                {
+                    <button type="button" class="scn-fig" @onclick="() => { SetShow(BeeShow.All); GoToBees(); }" title="Show all bees">@Format.Plural(view.Finished, "bee", "bees")</button>
+                    @if (view.Finished > 0)
+                    {
+                        <span class="scn-sep" aria-hidden="true">·</span>
+                        <span class="tnum">@okPct.ToString("0.0", CultureInfo.InvariantCulture)% ok</span>
+                    }
+                    @if (stats.Count > 0)
+                    {
+                        <span class="scn-sep" aria-hidden="true">·</span>
+                        <button type="button" class="scn-fig" @onclick="() => SelectIndex(stats.MedianIndex)" title="Open the typical bee">typical @Format.Ms(stats.Median)</button>
+                    }
+                }
+            </p>
+            @if (hasSteps)
+            {
+                var failedPer = s.Store.FailedPerStep(Index);
+                var inFlightPer = StepLogic.InFlightCounts(stepsDecl, runningRaw, s.Elapsed);
+                <StepTrack Steps="stepsDecl" FailedPer="failedPer" InFlightPer="inFlightPer" Finished="view.Finished" Live="dlgActive"
+                           Selected="stepFilter?.Step" SelectedInFlight="@(stepFilter?.InFlight ?? false)"
+                           OnFailed="st => { ToggleStepFilter(st, false); GoToBees(); }" OnInFlight="st => { ToggleStepFilter(st, true); GoToBees(); }"
+                           OnSelect="FocusBeeStep" AriaLabel="@("Steps of " + label)" />
+            }
+            else
+            {
+                <p class="scn-settings">@settingsLine@(dlgActive ? $" · {Format.Rate(actual)} / {Format.Rate(target)}/m" : "")</p>
+            }
+        </aside>
+        @if (!phone)
+        {
+            <SidebarResizer CssVar="--scn-left" Side="left" Min="180" SidebarSelector=".scn-left" Label="steps" VarClass="sb-scn-left" />
+        }
+    }
+
+    <section class="scn-mid" aria-label="Bees of @label">
+        <div class="scn-filters" role="group" aria-label="Filter bees">
+            <button type="button" class="yt-chip @(show == BeeShow.All && tailMs is null && !HasFilter ? "on" : "")"
+                    @onclick="ClearFilters" aria-pressed="@Aria.Bool(show == BeeShow.All && tailMs is null && !HasFilter)"
+                    title="Show all bees (@Format.Num(Math.Max(0, view.Finished - view.Failed - view.SlowBees)) ok)">
+                <span>All</span>
+                <span class="n">@Format.Num(view.Finished)</span>
+            </button>
+            <button type="button" class="yt-chip bad @(view.Failed == 0 ? "zero" : "") @(show == BeeShow.Failed ? "on" : "")"
+                    @onclick="() => SetShow(BeeShow.Failed)" disabled="@(view.Failed == 0)"
+                    aria-pressed="@Aria.Bool(show == BeeShow.Failed)" title="Show only failed bees">
+                <span>Failed</span>
+                <span class="n">@Format.Num(view.Failed)@(!Phone.IsPhone && stats.Count > 0 && view.Failed > 0 ? $" · {Pc(stats.ErrorRate)}" : "")</span>
+            </button>
+            <button type="button" class="yt-chip warn @(view.SlowBees == 0 ? "zero" : "") @(show == BeeShow.Slow ? "on" : "")"
+                    @onclick="() => SetShow(BeeShow.Slow)" disabled="@(view.SlowBees == 0)"
+                    aria-pressed="@Aria.Bool(show == BeeShow.Slow)" title="Show only slow bees">
+                <span>Slow</span>
+                <span class="n">@Format.Num(view.SlowBees)</span>
+            </button>
+            <button type="button" class="yt-chip @(stats.TailIsSlow ? "warn" : "") @(tailMs is not null ? "on" : "")"
+                    disabled="@(stats.Count == 0)" @onclick="() => TailOnly(stats.P95)"
+                    aria-pressed="@Aria.Bool(tailMs is not null)" title="Slowest 5%">
+                <span>Slowest 5%</span>
+                <span class="n">@(stats.Count > 0 ? Format.Ms(stats.P95) : "—")</span>
+            </button>
+            @if (Selection)
+            {
+                <button type="button" class="yt-chip @(stats.LongestIsSlow ? "warn" : "")" disabled="@(stats.Count == 0)" @onclick="() => SelectIndex(stats.LongestIndex)" title="Open the longest bee">
+                    <span>Longest</span>
+                    <span class="n">@(stats.Count > 0 ? Format.Ms(stats.Longest) : "—")</span>
+                </button>
+            }
+            @if (stepFilter is { } sfc)
+            {
+                <button type="button" class="chip scn-x" @onclick="() => ToggleStepFilter(sfc.Step, sfc.InFlight)" title="Show all bees again">@(sfc.InFlight ? "in flight in" : "failed at") @stepsDecl.Name(sfc.Step) <i aria-hidden="true">✕</i></button>
+            }
+            @if (win is { } ws && shownTab != PhoneTab.Chart)
+            {
+                <button type="button" class="chip scn-x" @onclick="ResetZoom" title="Back to the whole run (live)">@Format.Time(ws.From)@(ws.Follow ? " → now" : $" – {Format.Time(ws.To)}") <i aria-hidden="true">✕</i></button>
+            }
+
+            @if (groupSel is not null && (!Phone.IsPhone || shownTab == PhoneTab.Bees))
+            {
+                <button type="button" class="chip scn-x" @onclick="() => groupSel = null">Selected bar · @Format.Plural(sideRows.Count, "bee", "bees") <i aria-hidden="true">✕</i></button>
+            }
+            <span class="spacer"></span>
+            @if (StepCount(view) > 0)
+            {
+                @* Jumps through the failed (or slow) bees in the chart, in time order: "Failed bee ‹ ›" with the arrows saying previous / next. *@
+                <span class="scn-step" role="group" aria-label="Step through the @StepWord bees">
+                    <span class="scn-step-lbl">@(show == BeeShow.Slow ? "Slow" : "Failed") bee</span>
+                    <button type="button" class="link-btn" @onclick="() => StepTo(-1)" title="Previous @StepWord bee in the chart" aria-label="Previous @StepWord bee">‹</button>
+                    <button type="button" class="link-btn" @onclick="() => StepTo(1)" title="Next @StepWord bee in the chart" aria-label="Next @StepWord bee">›</button>
+                </span>
+            }
+        </div>
+
+
+        @if (fin == 0 && runningAll.Count == 0)
+        {
+            <div class="chart-empty muted">@(stepFilter is { } sfe ? $"No bees {(sfe.InFlight ? "in flight in" : "failed at")} the step {stepsDecl.Name(sfe.Step)}." : show == BeeShow.All ? "No bees have started yet." : $"No {StepWord} bees.")</div>
+        }
+        else
+        {
+            <div class="chart-wrap">
+            <div class="chart-status">
+                <span class="dock-window"></span>
+                <div class="dock-controls">
+                    <button type="button" data-scale-by="2" aria-label="Zoom out" title="Zoom out">−</button>
+                    <button type="button" data-scale-by="0.5" aria-label="Zoom in" title="Zoom in">+</button>
+                    <button type="button" data-scale-by="0" aria-label="Show entire run" title="Show entire run">
+                        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 4H4v5m12-5h4v5M4 15v5h4m12-5v5h-4M7 12h10"/></svg>
+                    </button>
+                </div>
+                @if (aiming && s.Running && win is not { Follow: false })
+                {
+                    <button class="live-paused" @onclick="Resume" title="Show the newest bees now">● Live paused · @(newCount == 0 ? "no new bees" : Format.Plural(newCount, "new bee", "new bees"))</button>
+                }
+            </div>
+
+            <DockZoom @ref="zoom" Select="true" OnPick="PickKey" OnGroup="InspectGroup" OnAim="SetAiming"
+                      OnZoom="PinchZoom" Bees="bees" Count="fin" Running="@(tailMs is null ? runningAll : [])" Filter="show" Elapsed="s.Elapsed"
+                      From="vf" To="vt" Sequence="selSeq" InGroup="@(Phone.IsPhone && groupSel is not null)" BurstInterval="interval"
+                      Magnify="Settings.Magnify" Strength="Settings.Zoom" Limit="Settings.MaxBars" class="dock-panel">
+                <canvas class="dock-overview" tabindex="0" role="slider" aria-label="Time window" aria-valuemin="0"></canvas>
+                <canvas class="dock-plot" tabindex="0" aria-label="Bee durations. Use arrow keys to preview and Enter to inspect."></canvas>
+                <canvas class="dock-track" tabindex="0" role="slider" aria-label="Preview bees" aria-valuemin="1"></canvas>
+                <div class="dock-info">
+                    <div class="dock-fields">
+                        <div><small>Selected</small><strong class="dock-name"></strong></div>
+                        <div><small>Started</small><strong class="dock-time"></strong></div>
+                        <div><small class="dock-stat">Duration</small><strong class="dock-duration"></strong></div>
+                    </div>
+                    <div class="dock-actions">
+                        <button type="button" class="dock-inspect dock-back" hidden>← Back</button>
+                        <span class="dock-counts"></span>
+                        <button type="button" class="dock-inspect dock-open">Inspect →</button>
+                    </div>
+                </div>
+            </DockZoom>
+            </div>
+            <p class="chart-note muted">
+                @if (Phone.IsPhone && groupSel is not null) { <text>Browse individual bees. Back restores the same time window.</text> }
+                else if (Phone.IsPhone) { <text>Drag the handle to preview. Hold at an edge to scroll. Swipe the bars to pan or pinch to zoom.</text> }
+                else { <text>Click a bar to select its bees below. Drag to pan, Shift-drag to zoom, ← → to step.</text> }
+            </p>
+        }
+        <div class="scn-list" aria-label="Bees in view" @onpointerenter="() => listHover = true" @onpointerleave="() => listHover = false" @onkeydown="OnListKey">
+            @if (win is not null || HasFilter || tailMs is not null || show != BeeShow.All)
+            {
+                <p class="scn-listhead muted">@Format.Plural(sideRows.Count, "bee", "bees") shown</p>
+            }
+            <BeeSideList Rows="sideRows" SelectedSequence="@selSeq" OnSelect="SelectRow" ResetKey="@sideReset" MemoryKey="@(Selection ? null : "scenario:" + ScenarioLink.Href(Index, Current() with { Bee = null }))" RevealIndex="@(revealAt >= 0 ? revealAt : null)"
+                         Info="@(row => RowInfo(row, bees, runBy, stepsDecl, s.Elapsed, s.Store))" />
+        </div>
+    </section>
+
+    @{
+        RenderFragment beePanel = @<BeePanel Snapshot="s" Index="Index" Steps="stepsDecl" Selection="Selection" Bee="selected" Running="panelRunning" Notes="Notes"
+                  EnsureDetail="EnsureDetail" OpenLogs="OpenLogs" Tab="BeeTab" TabChanged="OnBeeTabChanged"
+                  FocusStep="focusStep" FocusStepVersion="focusStepVersion"
+                  CanPrev="@(BeeNavigator.Neighbour(rowSeqs, selSequence, -1) is not null)" CanNext="@(BeeNavigator.Neighbour(rowSeqs, selSequence, 1) is not null)"
+                  OnStep="StepBee" OnStepFilter="st => { ToggleStepFilter(st, false); GoToBees(); }" />;
+    }
+    @if (phone)
+    {
+        @* The phone: the bee is a bottom sheet over the list (half height, drag up for full, swipe down or Back to close). *@
+        <Sheet Open="sheetOpen" Resizable="true" Full="sheetFull" FullChanged="v => sheetFull = v" OnClose="CloseSheet" Label="Selected bee" Class="bee-sheet" ShowClose="true">
+            <aside class="scn-right" aria-label="Selected bee">@beePanel</aside>
+        </Sheet>
+    }
+    else
+    {
+        <SidebarResizer CssVar="--scn-right" Side="right" Min="260" SidebarSelector=".scn-right" Label="bee details" VarClass="sb-scn-right" />
+        <aside class="scn-right" aria-label="Selected bee" @ref="rightEl">@beePanel</aside>
+    }
+</div>
+
+
+@code {
+    [Parameter, EditorRequired] public int Index { get; set; }
+    [Parameter, EditorRequired] public RunSnapshot Snapshot { get; set; } = default!;
+    /// <summary>Optional: what to list when the page opens (the overview card figures lead here, brain 0029).</summary>
+    [Parameter] public DetailFilter InitialShow { get; set; }
+    /// <summary>A hand-picked set of bees (the assistant's timeline, brain 0049) instead of one scenario entry: no left column, no rate figures, no entry actions.</summary>
+    [Parameter] public bool Selection { get; set; }
+    /// <summary>Where the calls and logs of a bee come from when they are not the live run's (a bee set of another run). Null = the live run.</summary>
+    [Parameter] public Func<int, Task>? EnsureDetail { get; set; }
+    /// <summary>What "Full logs" does; null = open the Logs popup for the entry and bee (hidden for a bee set when null).</summary>
+    [Parameter] public Func<int, Task>? OpenLogs { get; set; }
+    /// <summary>The bee (sequence) to select when the page opens.</summary>
+    [Parameter] public int? InitialBee { get; set; }
+    /// <summary>Bumped when an external navigation (e.g. top-bar Go to bee) targets a bee on this same scenario.</summary>
+    [Parameter] public int JumpVersion { get; set; }
+    /// <summary>Open with the bees that failed at this step of the scenario (the overview card's "Most failed at …" line, brain 0056).</summary>
+    [Parameter] public int? InitialFailedStep { get; set; }
+    /// <summary>Open showing the bees in flight at this step (the "now" count on the card's step list).</summary>
+    [Parameter] public int? InitialInFlightStep { get; set; }
+    /// <summary>The assistant's short reason per picked bee (sequence to text), shown in the bee panel.</summary>
+    [Parameter] public IReadOnlyDictionary<int, string>? Notes { get; set; }
+    /// <summary>The filter, the step filter or the picked bee changed (brain 0059): the page keeps them in its address, so a reload or a link comes back to the same view.</summary>
+    [Parameter] public EventCallback<ScenarioFilter> OnFilterChanged { get; set; }
+    /// <summary>Escape with nothing left to clear (the assistant's dialog closes on it).</summary>
+    [Parameter] public EventCallback OnEscape { get; set; }
+    /// <summary>The phone's tab and whether its bee sheet is open, from the address (brain 0059); changes the page makes itself are reported back, so the address follows.</summary>
+    [Parameter] public PhoneTab Tab { get; set; }
+    [Parameter] public bool Sheet { get; set; }
+    [Parameter] public EventCallback<PhoneTab> OnTabChanged { get; set; }
+    [Parameter] public EventCallback<bool> OnSheetChanged { get; set; }
+    /// <summary>The bee column's tab (Steps / Logs / Calls), from the address (<c>beeTab</c>, brain 0069) so Back from the Calls page lands on the Calls tab again; the user's choice is reported back.</summary>
+    [Parameter] public BeeTab BeeTab { get; set; }
+    [Parameter] public EventCallback<BeeTab> OnBeeTabChanged { get; set; }
+
+    private ElementReference root;
+    private PhoneTab tab, lastTabParam;
+    private bool sheetOpen, sheetFull, lastSheetParam;
+    private int lastJumpVersion;
+
+    private RenderFragment ToolButtons => @<text>
+        @if (Index < Snapshot.Plan.Scenarios.Count)
+        {
+            <ScenarioDescription Popup="true" Text="@(Catalog.Find(Snapshot.Plan.Scenarios[Index].ScenarioId)?.Description)" />
+        }
+        <button type="button" class="icon-btn sm" @onclick="() => Logs.Show(entry: Index)" title="Open logs filtered to @Snapshot.Labels[Index]" aria-label="Open logs of @Snapshot.Labels[Index]">
+            <svg class="yt-ico sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M7.5 9.5h9M7.5 13h6M7.5 16h3.5" /></svg>
+        </button>
+        @if (Index < Snapshot.Plan.Scenarios.Count && Catalog.IsCustom(Snapshot.Plan.Scenarios[Index].ScenarioId))
+        {
+            var scriptScnId = Snapshot.Plan.Scenarios[Index].ScenarioId;
+            <button type="button" class="icon-btn sm" @onclick="() => EditScript(scriptScnId)" title="Open this scenario's .cs file in the Script Editor" aria-label="Edit script">
+                <svg class="yt-ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5" /><path d="m16 7 5 5-5 5" /></svg>
+            </button>
+        }
+    </text>;
+
+    private void SetTab(PhoneTab t)
+    {
+        if (tab == t) return;
+        tab = t;
+        _ = OnTabChanged.InvokeAsync(t);
+    }
+
+    /// <summary>A count in the steps (or a figure) leads to the bees behind it: on a phone that is the Bees tab.</summary>
+    private void GoToBees() { if (Phone.IsPhone && !Selection) SetTab(PhoneTab.Bees); }
+
+    private void OpenSheet()
+    {
+        if (Selection || !Phone.IsPhone || sheetOpen) return;
+        sheetOpen = true; sheetFull = false;
+        _ = OnSheetChanged.InvokeAsync(true);
+    }
+
+    private void CloseSheet()
+    {
+        if (!sheetOpen) return;
+        sheetOpen = false; sheetFull = false;
+        _ = OnSheetChanged.InvokeAsync(false);
+    }
+    private BeeShow show = BeeShow.All;
+    /// <summary>Scenario steps (brain 0056): the active filter (failed at / in flight in a step), and the finished bees as filtered at the last render.</summary>
+    private StepFilter? stepFilter;
+    private IReadOnlyList<BeeRecord> curBees = [];
+    private (StepFilter? Filter, double? TailMs, int Count) fbKey = (null, null, -1);
+    private IReadOnlyList<BeeRecord> fbList = [];
+    private ScenarioFilter? notified;
+    /// <summary>The bee picked by default (the first of the list): not the user's choice, so it stays out of the address.</summary>
+    private int? autoSeq;
+
+    private static string Pc(double v) => v == 0 ? "0%" : v < 10 ? v.ToString("0.0", CultureInfo.InvariantCulture) + "%" : v.ToString("0", CultureInfo.InvariantCulture) + "%";
+
+    private bool HasFilter => stepFilter is not null || groupSel is not null;
+
+    private IReadOnlyList<BeeRecord> FilteredBees(IReadOnlyList<BeeRecord> all, int count)
+    {
+        if (stepFilter is null && tailMs is null) return all;
+        if (fbKey.Filter == stepFilter && fbKey.TailMs == tailMs && fbKey.Count == count) return fbList;
+        var baseList = stepFilter is { } f ? StepLogic.FilterFinished(all, count, f) : all;
+        var n = stepFilter is null ? Math.Min(count, baseList.Count) : baseList.Count;
+        if (tailMs is { } minMs)
+        {
+            var filtered = new List<BeeRecord>();
+            for (var i = 0; i < n; i++)
+            {
+                if (baseList[i].DurationMs >= minMs) filtered.Add(baseList[i]);
+            }
+            fbList = filtered;
+        }
+        else
+        {
+            fbList = baseList;
+        }
+        fbKey = (stepFilter, tailMs, count);
+        return fbList;
+    }
+
+    private int? focusStep;
+    private int focusStepVersion;
+
+    /// <summary>A step name in the left column was clicked: switch the selected bee to Steps, expand that step, and scroll it into view.</summary>
+    private void FocusBeeStep(int step)
+    {
+        focusStep = step;
+        focusStepVersion++;
+        if (BeeTab != BeeTab.Steps) _ = OnBeeTabChanged.InvokeAsync(BeeTab.Steps);
+        OpenSheet();
+    }
+
+    /// <summary>Filter the bees by a step (brain 0029, 0056); the same click again removes it. Everything cached from the old list is dropped.</summary>
+    private void ToggleStepFilter(int step, bool inFlight)
+    {
+        var next = new StepFilter(step, inFlight);
+        stepFilter = stepFilter == next ? null : next;
+        show = BeeShow.All; tailMs = null; groupSel = null; selected = null; selRunning = null; lastSelectedRunning = null;
+        statsCount = -1; statsKey = (double.NaN, 0);
+        sideKey = (double.NaN, 0, BeeShow.All, null, null);
+        fbKey = (null, null, -1);
+    }
+
+    private BeeRecord? selected;
+    private int? selRunning;
+    private RunningBee? lastSelectedRunning;
+    private long missingSince;
+
+    private HashSet<int>? groupSel;
+    private sealed record Win(double From, double To, bool Follow);
+    private Win? win;
+    private bool listHover;
+    private List<BeeRow> sideCache = [];
+    private int[] sideCounts = new int[4];
+    private (double, double, BeeShow, double?, HashSet<int>?) sideKey;
+    private (int, int) sideCountKey;
+    private long sideAt;
+    private string sideReset = "";
+    private double? tailMs;
+    private BeeStats statsCache = BeeStats.Empty;
+    private (double, double) statsKey;
+    private int statsCount = -1;
+    private long statsAt;
+
+    /// <summary>Statistics of the bees in the visible window (brain 0030), recomputed when the window changes and at most every 0.7 s otherwise.</summary>
+    private BeeStats StatsFor(IReadOnlyList<BeeRecord> bees, int count, double from, double to)
+    {
+        var key = (from, to);
+        if (key == statsKey && (count == statsCount || Environment.TickCount64 - statsAt < 700)) return statsCache;
+        statsCache = BeeStats.Compute(bees, count, from, to);
+        statsKey = key; statsCount = count; statsAt = Environment.TickCount64;
+        return statsCache;
+    }
+
+    private void SelectIndex(int index)
+    {
+        var bees = Snapshot.Store.Bees(Index);   // the statistics are computed on the whole list of the scenario
+        if (index >= 0 && index < bees.Count) { selRunning = null; lastSelectedRunning = null; selected = bees[index]; OpenSheet(); }
+    }
+
+    private void TailOnly(double ms) { tailMs = tailMs is null ? ms : null; show = BeeShow.All; groupSel = null; selected = null; selRunning = null; lastSelectedRunning = null; }
+    private DockZoom? zoom;
+
+    private bool aiming;
+    private int pausedStarts;
+    private string StepWord => show == BeeShow.Slow ? "slow" : "failed";
+    private int StepCount(Beesharp.Client.Runs.ScenarioView v) => show == BeeShow.Slow ? v.SlowBees : v.Failed;
+
+    protected override void OnInitialized()
+    {
+        Settings.Changed += OnSettingsChanged;
+        Phone.Changed += OnPhoneChanged;
+        tab = lastTabParam = Tab;
+        sheetOpen = lastSheetParam = Sheet;
+        var all = Snapshot.Store.Bees(Index);
+        if (InitialBee is { } initialBee)
+        {
+            for (var i = 0; i < Snapshot.Scenarios[Index].Finished && i < all.Count; i++) if (all[i].Sequence == initialBee) { selected = all[i]; break; }
+            if (selected is null && Snapshot.BeesInFlight is { } rn && Index < rn.Length && rn[Index].FirstOrDefault(x => x.Sequence == initialBee) is { } live) { selRunning = initialBee; lastSelectedRunning = live; }
+        }
+        if (InitialFailedStep is { } fstep && Snapshot.StepsOf(Index).Any && fstep < Snapshot.StepsOf(Index).Count) stepFilter = new StepFilter(fstep, false);
+        else if (InitialInFlightStep is { } rstep && Snapshot.StepsOf(Index).Any && rstep < Snapshot.StepsOf(Index).Count) stepFilter = new StepFilter(rstep, true);
+        switch (InitialShow)
+        {
+            case DetailFilter.Failed: show = BeeShow.Failed; break;
+            case DetailFilter.Slow: show = BeeShow.Slow; break;
+            case DetailFilter.Slowest5Pct:
+                var st = BeeStats.Compute(all, Snapshot.Scenarios[Index].Finished, double.NegativeInfinity, double.PositiveInfinity);
+                if (st.Count > 0) tailMs = st.P95;
+                break;
+        }
+        notified = Current();
+    }
+
+    private void OnPhoneChanged()
+    {
+        try { _ = InvokeAsync(StateHasChanged); }
+        catch (ObjectDisposedException) { }
+    }
+
+    private void OnSettingsChanged()
+    {
+        try { _ = InvokeAsync(StateHasChanged); }
+        catch (ObjectDisposedException) { }
+    }
+
+    // A selected running bee turns into its finished record in place once it completes.
+    // Keep the last known RunningBee across any single-tick gap between leaving BeesInFlight and arriving in Store.Bees,
+    // so the bee column never empties during an active run.
+    protected override void OnParametersSet()
+    {
+        if (Tab != lastTabParam) { lastTabParam = Tab; tab = Tab; }
+        if (Sheet != lastSheetParam) { lastSheetParam = Sheet; sheetOpen = Sheet; if (!Sheet) sheetFull = false; }
+        if (JumpVersion != lastJumpVersion)
+        {
+            lastJumpVersion = JumpVersion;
+            if (InitialBee is { } jumpSeq) SelectBeeBySequence(jumpSeq);
+        }
+        if (selRunning is { } seq)
+        {
+            var running = Snapshot.BeesInFlight is { } rn && Index < rn.Length ? rn[Index] : [];
+            var live = running.FirstOrDefault(r => r.Sequence == seq);
+            if (live is not null)
+            {
+                lastSelectedRunning = live;
+                missingSince = 0;
+            }
+            else
+            {
+                var bees = Snapshot.Store.Bees(Index);
+                var found = false;
+                for (var i = Math.Min(Snapshot.Scenarios[Index].Finished, bees.Count) - 1; i >= 0; i--)
+                {
+                    if (bees[i].Sequence == seq)
+                    {
+                        selected = bees[i];
+                        selRunning = null;
+                        lastSelectedRunning = null;
+                        missingSince = 0;
+                        found = true;
+                        break;
+                    }
+                }
+                // Neither in flight nor finished for a while (the run ended or was stopped before its record arrived): do not keep showing it as active.
+                if (!found)
+                {
+                    if (missingSince == 0) missingSince = Environment.TickCount64;
+                    else if (Environment.TickCount64 - missingSince > 3000) { selRunning = null; lastSelectedRunning = null; missingSince = 0; }
+                }
+            }
+        }
+    }
+
+    /// <summary>The state worth keeping in the address: the list filter, the step filter and the picked bee (brain 0059).</summary>
+    private ScenarioFilter Current() => new(
+        tailMs is not null ? DetailFilter.Slowest5Pct : show switch { BeeShow.Failed => DetailFilter.Failed, BeeShow.Slow => DetailFilter.Slow, _ => DetailFilter.All },
+        stepFilter is { InFlight: false } f ? f.Step : null,
+        stepFilter is { InFlight: true } n ? n.Step : null,
+        (selected?.Sequence ?? selRunning) is { } picked && picked != autoSeq ? picked : null);
+
+    private ElementReference rightEl;
+    private IJSObjectReference? scrollMod;
+    /// <summary>A bee was picked by hand: where the columns are stacked (phone), the bee column comes into view.</summary>
+    private bool revealPanel;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (revealPanel)
+        {
+            revealPanel = false;
+            try
+            {
+                scrollMod ??= await JS.InvokeAsync<IJSObjectReference>("import", "./log-scroll.js");
+                await scrollMod.InvokeVoidAsync("revealWhenStacked", rightEl);
+            }
+            catch (JSException) { }
+        }
+        if (!OnFilterChanged.HasDelegate) return;
+        var now = Current();
+        if (notified == now) return;
+        notified = now;
+        await OnFilterChanged.InvokeAsync(now);
+    }
+
+    private async Task EditScript(string scenarioId)
+    {
+        var runQs = !DataMode.IsFakeMode && !string.IsNullOrEmpty(ApiRun.CurrentRunId) ? $"&run={Uri.EscapeDataString(ApiRun.CurrentRunId)}" : "";
+        Nav.NavigateTo($"editor?script={Uri.EscapeDataString(scenarioId)}{runQs}");
+        await Task.CompletedTask;
+    }
+
+    /// <summary>Escape (brain 0059): back out of the narrowest thing first: the zoom, then the filters; in the assistant's dialog the last Escape closes it.</summary>
+    private void OnKey(KeyboardEventArgs e)
+    {
+        if (e.Key != "Escape") return;
+        if (groupSel is not null) { groupSel = null; return; }
+        if (win is not null) { ResetZoom(); return; }
+        if (show != BeeShow.All || tailMs is not null || HasFilter) { ClearFilters(); return; }
+        if (Selection) _ = OnEscape.InvokeAsync();
+    }
+
+    /// <summary>Arrow up and down in the bee list pick the bee above or below, like ‹ and ›.</summary>
+    private void OnListKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "ArrowDown") StepBee(1);
+        else if (e.Key == "ArrowUp") StepBee(-1);
+    }
+
+    /// <summary>‹ and › of the bee column: the bee above or below the selected one in the bee list.</summary>
+    private void StepBee(int direction)
+    {
+        var rows = sideCache;
+        var seq = selected?.Sequence ?? selRunning;
+        var rowSeqs = rows.Select(r => r.Sequence).ToList();
+        if (BeeNavigator.Neighbour(rowSeqs, seq, direction) is { } next && rows.Find(r => r.Sequence == next) is { Sequence: var found } row && found == next) SelectRow(row);
+    }
+
+    private void ClearFilters()
+    {
+        show = BeeShow.All; tailMs = null; groupSel = null; selected = null; selRunning = null; lastSelectedRunning = null;
+        if (stepFilter is not null) { stepFilter = null; ToggleReset(); }
+    }
+
+    private void SelectBeeBySequence(int seq)
+    {
+        var all = Snapshot.Store.Bees(Index);
+        var finishedCount = Math.Min(Snapshot.Scenarios[Index].Finished, all.Count);
+        BeeRecord? foundFinished = null;
+        for (var i = 0; i < finishedCount; i++)
+        {
+            if (all[i].Sequence == seq) { foundFinished = all[i]; break; }
+        }
+
+        RunningBee? foundRunning = null;
+        if (foundFinished is null && Snapshot.BeesInFlight is { } rn && Index < rn.Length)
+            foundRunning = rn[Index].FirstOrDefault(r => r.Sequence == seq);
+
+        if (foundFinished is null && foundRunning is null) return;
+
+        show = BeeShow.All;
+        tailMs = null;
+        groupSel = null;
+        if (stepFilter is not null) { stepFilter = null; ToggleReset(); }
+        var startedAt = foundFinished?.StartedAt ?? foundRunning!.StartedAt;
+        if (win is { } w && (startedAt < w.From || (!w.Follow && startedAt >= w.To))) win = null;
+
+        if (foundFinished is { } fb)
+        {
+            selRunning = null;
+            lastSelectedRunning = null;
+            selected = fb;
+        }
+        else
+        {
+            selected = null;
+            selRunning = seq;
+            lastSelectedRunning = foundRunning;
+        }
+
+        revealPanel = !Phone.IsPhone;
+        OpenSheet();
+        GoToBees();
+    }
+
+    /// <summary>The line after a bee in the list (brain 0059): the error and failing step, the slow call, or the step a bee in flight is in.</summary>
+    private static string? RowInfo(BeeRow row, IReadOnlyList<BeeRecord> bees, Dictionary<int, RunningBee>? running, ScenarioSteps steps, double elapsed, RunStore store)
+    {
+        if (row.IsRunning) return running is not null && running.TryGetValue(row.Sequence, out var r) ? BeeLine.Of(r, steps, elapsed) : null;
+        if (row.Index < 0 || row.Index >= bees.Count) return null;
+        var bee = bees[row.Index];
+        return BeeLine.Of(bee, bee.SlowCalls > 0 ? store.Detail(bee.Sequence) : null, steps);
+    }
+
+    private void SetShow(BeeShow s)
+    {
+        show = s; tailMs = null;
+        if (stepFilter is not null) { stepFilter = null; ToggleReset(); }
+        groupSel = null;
+        selected = null; selRunning = null; lastSelectedRunning = null;
+    }
+
+    private void ToggleReset() { statsCount = -1; statsKey = (double.NaN, 0); sideKey = (double.NaN, 0, BeeShow.All, null, null); fbKey = (null, null, -1); }
+
+    /// <summary>Pinch on the chart (brain 0031): the same window as the brush, clamped to the run. As wide as the run it means the whole run; reaching the newest end follows the live edge.</summary>
+    private void PinchZoom(BrushRange r)
+    {
+        var elapsed = Snapshot.Elapsed;
+        var span = r.To - r.From;
+        if (span >= elapsed - 1e-6) { ResetZoom(); return; }
+        var from = r.From < 0 ? 0 : r.From;
+        var to = from + span;
+        win = to >= elapsed - 1e-6
+            ? new Win(Math.Max(0, elapsed - span), elapsed, true)
+            : new Win(from, to, false);
+
+        groupSel = null;
+    }
+    private void ResetZoom() { win = null; groupSel = null; }
+
+    /// <summary>A row of the bee list was picked: that bee is the selected one (the same click again keeps it, there is always one, brain 0059).</summary>
+    private void SelectRow(BeeRow row)
+    {
+        revealPanel = !Phone.IsPhone;   // stacked tablet layout scrolls to the bee; the phone opens its sheet
+        if (row.IsRunning) { selected = null; selRunning = row.Sequence; lastSelectedRunning = Snapshot.BeesInFlight is { } rn && Index < rn.Length ? rn[Index].FirstOrDefault(x => x.Sequence == row.Sequence) : null; OpenSheet(); return; }
+        var bees = curBees;   // rows index the (possibly step-filtered) list of the last render
+        if (row.Index >= 0 && row.Index < bees.Count) { selRunning = null; lastSelectedRunning = null; selected = bees[row.Index]; OpenSheet(); }
+    }
+
+    /// <summary>
+    /// The side list rows (failed, slow, running, ok; each by time) for the visible time frame, narrowed to the inspected group. Rebuilt when the frame or filter
+    /// changes, and at most every 0.7 s when bees finished; held still while the pointer is over the list (like brain 0026).
+    /// </summary>
+
+    private List<BeeRow> SideRows(IReadOnlyList<BeeRecord> bees, int count, IReadOnlyList<RunningBee> running, BeeShow sh, double from, double to)
+    {
+        var lo = groupSel is null ? from : double.NegativeInfinity;
+        var hi = groupSel is null ? to : double.PositiveInfinity;
+        var key = (lo, hi, sh, tailMs, groupSel);
+        var countKey = (count, running.Count);
+        var stale = key != sideKey || (countKey != sideCountKey && !(listHover && Snapshot.Running) && Environment.TickCount64 - sideAt > 700);
+        if (!stale) return sideCache;
+        sideCache = BeeOrder.Rows(bees, count, running, sh, lo, hi, tailMs ?? 0);
+        if (running.Count > 0) sideCache = sideCache.Where(r => r.IsRunning).Concat(sideCache.Where(r => !r.IsRunning)).ToList();   // bees in flight first (brain 0059)
+
+        if (groupSel is { } members) sideCache.RemoveAll(row => !members.Contains(row.Sequence));
+        sideKey = key; sideCountKey = countKey; sideAt = Environment.TickCount64;
+        sideReset = $"{lo}|{hi}|{sh}|{tailMs}|{groupSel?.FirstOrDefault()}";
+        sideCounts = new int[4];
+        foreach (var r in sideCache) sideCounts[(int)r.State]++;
+        return sideCache;
+    }
+
+    private void SetAiming(bool on)
+    {
+        aiming = on;
+
+        if (on) pausedStarts = Snapshot.Scenarios[Index].Starts;
+    }
+
+    private async Task Resume()
+    {
+        aiming = false;
+        if (zoom is not null) await zoom.ReleaseAsync();
+    }
+
+
+    private void InspectGroup(int[] sequences)
+    {
+        groupSel = sequences.Length == 0 ? null : sequences.ToHashSet();
+        if (groupSel is not null)
+        {
+            if (selected is { } cur && !groupSel.Contains(cur.Sequence)) selected = null;
+            if (selRunning is { } curRun && !groupSel.Contains(curRun)) { selRunning = null; lastSelectedRunning = null; }
+        }
+    }
+
+    private void PickKey(string key)
+    {
+        if (key.Length < 2 || !int.TryParse(key.AsSpan(1), out var seq)) return;
+        if (!Phone.IsPhone) groupSel = null;
+        var bees = Snapshot.Store.Bees(Index);
+        for (var i = 0; i < Snapshot.Scenarios[Index].Finished; i++)
+        {
+            if (bees[i].Sequence != seq) continue;
+            selected = bees[i];
+            selRunning = null;
+            revealPanel = !Phone.IsPhone;
+            OpenSheet();
+            return;
+        }
+        if (Snapshot.BeesInFlight is { } rb && Index < rb.Length && rb[Index].FirstOrDefault(r => r.Sequence == seq) is { } live)
+        {
+            selected = null;
+            selRunning = seq;
+            lastSelectedRunning = live;
+            OpenSheet();
+        }
+    }
+
+    private Task StepTo(int direction) => zoom?.StepAsync(direction, show == BeeShow.Slow ? 1 : 2) ?? Task.CompletedTask;
+
+    public void Dispose() { Settings.Changed -= OnSettingsChanged; Phone.Changed -= OnPhoneChanged; if (scrollMod is not null) _ = scrollMod.DisposeAsync().AsTask(); }
+}

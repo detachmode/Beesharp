@@ -1,0 +1,31 @@
+@* Settings popup (brain 0023, update 3): zoom strength and the number of bars before the popup chart groups bees. Changes apply live and are
+   kept in localStorage. Anchored under the top bar without a dark scrim, so the chart behind can be watched while adjusting. *@
+@using System.Globalization
+@inject ViewSettings Settings
+
+<div class="overlay settings" tabindex="-1" @ref="root" @onkeydown="OnKey" @onclick="Settings.Close" role="presentation">
+    <div class="dialog settings-dialog" role="dialog" aria-modal="true" aria-labelledby="set-title" @onclick:stopPropagation="true">
+        <div class="dlg-head">
+            <h2 id="set-title">Settings</h2>
+            <span class="spacer"></span>
+            <button type="button" class="icon-btn" @onclick="Settings.Close" aria-label="Close">✕</button>
+        </div>
+
+        <SettingsControls>
+            <Footer>
+                <button type="button" class="yt-chip on set-done" @onclick="Settings.Close">Done</button>
+            </Footer>
+        </SettingsControls>
+    </div>
+</div>
+
+@code {
+    private ElementReference root;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender) { try { await root.FocusAsync(); } catch (Exception) { } }
+    }
+
+    private void OnKey(KeyboardEventArgs e) { if (e.Key == "Escape") Settings.Close(); }
+}

@@ -1,0 +1,283 @@
+@* A scenario card on the overview (brain 0008, 0016, 0029): the name, outcome percentages,
+   a small chart of the run and, for a scenario with steps, where its bees got to (brain 0056). Colour only carries meaning (brain 0018). *@
+@using System.Globalization
+@using Beesharp.Client.Chart
+@{
+    var actual = Elapsed > 0 ? View.Starts / (Elapsed / 60) : 0;
+    var isActive = IsLive || View.InFlight > 0;
+    var finished = View.Finished;
+    var failedCount = View.Failed;
+    int slowOnlyCount;
+    int fastCount;
+    if (finished > 0 && Bees.Count >= finished)
+    {
+        CountOutcomes(finished);
+        failedCount = cntFailed;
+        slowOnlyCount = cntSlow;
+        fastCount = cntFast;
+    }
+    else
+    {
+        slowOnlyCount = Math.Max(0, Math.Min(View.SlowBees, finished - failedCount));
+        fastCount = Math.Max(0, finished - failedCount - slowOnlyCount);
+    }
+    var cls = Idle || finished == 0 ? "" : failedCount > 0 ? "bad" : slowOnlyCount > 0 ? "warn" : "calm-ok";
+    var rateText = Idle
+        ? (Shape.Length > 0 ? Shape : $"{Format.Rate(Target)} {Terms.PerMinuteShort}")
+        : $"{Format.Rate(actual)} / {Format.Rate(Target)} {Terms.PerMinuteShort}" + (Shape.Length > 0 ? $" · {Shape}" : "");
+
+    var reason = View.Failed > 0
+        ? Format.Plural(View.Failed, "error", "errors") + (View.SlowCalls > 0 ? " · " + Format.Plural(View.SlowCalls, "slow", "slow") : "")
+        : View.SlowCalls > 0 ? Format.Plural(View.SlowCalls, "slow call", "slow calls") : "";
+
+    var aria = Label + ": "
+        + (Idle
+            ? Format.Rate(Target) + " bees per minute" + (Shape.Length > 0 ? " (bursts of " + Shape + ")" : "")
+            : isActive
+                ? View.InFlight + " active bees, " + Format.Num(View.Finished) + " finished, " + Format.Rate(actual) + " of " + Format.Rate(Target) + " bees per minute"
+                : Format.Num(fastCount) + " fast, " + Format.Num(failedCount) + " failed, " + Format.Num(slowOnlyCount) + " slow, " + Format.Rate(actual) + " of " + Format.Rate(Target) + " bees per minute")
+        + (reason.Length > 0 ? ", " + reason : "")
+        + (Idle ? ". Edit settings" : ". Open details")
+        + (Edited ? ". Changed since the preset was loaded" : "");
+
+    var fastPct = finished > 0 ? fastCount * 100.0 / finished : 0.0;
+    var slowPct = finished > 0 ? slowOnlyCount * 100.0 / finished : 0.0;
+    var failPct = finished > 0 ? failedCount * 100.0 / finished : 0.0;
+}
+
+<div class="card sc-card pe-surface @cls @(isActive ? "is-live" : "") @(Idle ? "is-idle" : "") @(Selected ? "selected" : "") @(Edited ? "edited" : "")"
+     data-ui-target="@($"scenario:{Index + 1}")"
+     role="button" tabindex="0" aria-pressed="@(Selectable ? Aria.Bool(Selected) : null)"
+     aria-label="@aria"
+     @onclick="() => OnOpen.InvokeAsync(Index)"
+     @onkeydown="OnCardKey">
+
+    <div class="pe-head sc-head">
+        <ScenarioCardTitle Label="@Label" Detail="@rateText" ScenarioType="@ScenarioType" Subtitle="@Subtitle" Edited="Edited" />
+        <div class="pe-actions">
+            @if (!Idle && OnOpenLogs.HasDelegate)
+            {
+                <button type="button" class="icon-btn pe-act" @onclick="() => OnOpenLogs.InvokeAsync(Index)" @onclick:stopPropagation="true"
+                        title="Logs of @Label" aria-label="Open logs for @Label">
+                    <svg class="yt-ico xs" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M7.5 9.5h9" /><path d="M7.5 13h6" /><path d="M7.5 16h3.5" /></svg>
+                </button>
+            }
+            @if (OnInspect.HasDelegate)
+            {
+                <button type="button" class="icon-btn pe-act" @onclick="() => OnInspect.InvokeAsync(Index)" @onclick:stopPropagation="true"
+                        title="Inspect parameters of @Label" aria-label="Inspect parameters of @Label">
+                    <svg class="yt-ico xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" /><circle cx="12" cy="12" r="3" /></svg>
+                </button>
+            }
+            @if (!ActionsDisabled && OnEdit.HasDelegate)
+            {
+                <button type="button" class="icon-btn pe-act" @onclick="() => OnEdit.InvokeAsync(Index)" @onclick:stopPropagation="true"
+                        title="Edit @Label" aria-label="Edit @Label">
+                    <svg class="yt-ico xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h8.5" /><path d="M16.5 3.5a2.12 2.12 0 1 1 3 3L7 19l-4 1 1-4Z" /></svg>
+                </button>
+            }
+            @if (!ActionsDisabled && OnDelete.HasDelegate)
+            {
+                <button type="button" class="icon-btn pe-act danger" @onclick="() => OnDelete.InvokeAsync(Index)" @onclick:stopPropagation="true"
+                        title="Remove @Label" aria-label="Remove @Label">
+                    <svg class="yt-ico xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16" /><path d="M10 11v6" /><path d="M14 11v6" /><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12" /><path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3" /></svg>
+                </button>
+            }
+        </div>
+    </div>
+
+    <div class="sc-body">
+    @if (Idle)
+    {
+        <div class="sc-figs">
+            <span class="sc-big">@Format.Rate(Target)<small>@(Shape.Length > 0 ? "bees/min · bursts of " + Shape : Terms.PerMinuteShort)</small></span>
+        </div>
+        <div class="sc-hint">@(Edited ? "Changed · " : "")Click to edit spawning and parameters</div>
+    }
+    else
+    {
+        <div class="sc-figs">
+            @if (View.Finished > 0)
+            {
+                <div class="sc-outcomes">
+                    @if (fastCount > 0)
+                    {
+                        <span class="sc-big good">
+                            @FmtPct(fastPct)%<small>fast (@Format.Num(fastCount))</small>
+                        </span>
+                    }
+                    @if (slowOnlyCount > 0)
+                    {
+                        <button type="button" class="sc-big warn sc-hbtn"
+                                @onclick="() => OnOpenFiltered.InvokeAsync((Index, DetailFilter.Slow))" @onclick:stopPropagation="true"
+                                title="@Format.Plural(slowOnlyCount, "slow bee", "slow bees")">
+                            @FmtPct(slowPct)%<small>slow (@Format.Num(slowOnlyCount))</small>
+                        </button>
+                    }
+                    @if (failedCount > 0)
+                    {
+                        <button type="button" class="sc-big bad sc-hbtn"
+                                @onclick="() => OnOpenFiltered.InvokeAsync((Index, DetailFilter.Failed))" @onclick:stopPropagation="true"
+                                title="@Format.Plural(failedCount, "failed bee", "failed bees")">
+                            @FmtPct(failPct)%<small>failed (@Format.Num(failedCount))</small>
+                        </button>
+                    }
+                </div>
+            }
+            else if (isActive)
+            {
+                <span class="sc-big run"><HexBadge Kind="spin" Size="24" />@View.InFlight<small>active</small></span>
+            }
+            else
+            {
+                <span class="sc-big muted-big">–<small>no bees yet</small></span>
+            }
+        </div>
+
+        @if (View.Finished > 0)
+        {
+            <div class="sc-hbar" aria-hidden="true">
+                @if (fastPct > 0) { <i class="good" style="width:@(fastPct.ToString("0.##", CultureInfo.InvariantCulture))%"></i> }
+                @if (slowPct > 0) { <i class="warn" style="width:@(slowPct.ToString("0.##", CultureInfo.InvariantCulture))%"></i> }
+                @if (failPct > 0) { <i class="bad" style="width:@(failPct.ToString("0.##", CultureInfo.InvariantCulture))%"></i> }
+            </div>
+        }
+
+        <div class="sc-chart" aria-hidden="true">
+            @foreach (var b in stageBars)
+            {
+                var pct = stageMaxMs > 0 ? Math.Clamp(b.MaxMs * 100.0 / stageMaxMs, 8, 100) : 20;
+                <i class="@BarClass(b)" style="height:@(pct.ToString("0.#", CultureInfo.InvariantCulture))%"></i>
+            }
+            @for (var r = 0; r < runningBarsCount; r++)
+            {
+                var rPct = 38 + ((r * 17) % 42);
+                <i class="run" style="height:@(rPct)%"></i>
+            }
+        </div>
+
+        <div class="sc-foot">
+            <span>@Format.Plural(View.Finished, "bee", "bees")</span>
+            @if (isActive && View.Finished > 0)
+            {
+                <span class="sc-count run"><HexBadge Kind="spin" Size="15" /> @Format.Num(View.InFlight) active</span>
+            }
+        </div>
+
+        @if (Steps.Any)
+        {
+            <StepTrack Steps="Steps" FailedPer="FailedPerStep" InFlightPer="InFlightPerStep" Finished="View.Finished" Compact="true" Live="isActive"
+                       OnFailed="st => OnOpenStep.InvokeAsync((Index, st))" OnInFlight="st => OnOpenStepInFlight.InvokeAsync((Index, st))" OnLogs="st => OnOpenStepLogs.InvokeAsync((Index, st))" AriaLabel="@("Steps of " + Label)" />
+        }
+    }
+    </div>
+</div>
+
+@code {
+    private const int StageMaxBars = 36;
+
+    [Parameter, EditorRequired] public int Index { get; set; }
+    [Parameter, EditorRequired] public string Label { get; set; } = "";
+    [Parameter, EditorRequired] public ScenarioView View { get; set; } = default!;
+    [Parameter, EditorRequired] public IReadOnlyList<BeeRecord> Bees { get; set; } = default!;
+    [Parameter] public double Target { get; set; }
+    /// <summary>Burst shape in small text, e.g. "10 × 4/min" (brain 0034); empty for linear.</summary>
+    [Parameter] public string Shape { get; set; } = "";
+    [Parameter] public IReadOnlyList<RunningBee>? Running { get; set; }
+    [Parameter] public double Elapsed { get; set; }
+    [Parameter] public double DurationSeconds { get; set; }
+    [Parameter] public bool IsLive { get; set; }
+    /// <summary>Editor mode (brain 0024): the card shows the configured scenario, not run data.</summary>
+    [Parameter] public bool Idle { get; set; }
+    [Parameter] public string Subtitle { get; set; } = "";
+    [Parameter] public string? ScenarioType { get; set; }
+    [Parameter] public bool Selectable { get; set; }
+    [Parameter] public bool Selected { get; set; }
+    /// <summary>Changed since the preset was loaded or last saved.</summary>
+    [Parameter] public bool Edited { get; set; }
+    [Parameter] public EventCallback<int> OnOpen { get; set; }
+    /// <summary>A statistic of the card was clicked: open the popup pre-filtered (brain 0029).</summary>
+    [Parameter] public EventCallback<(int Index, DetailFilter Filter)> OnOpenFiltered { get; set; }
+    /// <summary>Opens the Logs popup pre-filtered to this scenario entry (brain 0017).</summary>
+    [Parameter] public EventCallback<int> OnOpenLogs { get; set; }
+    /// <summary>Direct jump from the overview card into edit mode for this scenario.</summary>
+    [Parameter] public EventCallback<int> OnEdit { get; set; }
+    /// <summary>Read-only parameter inspection popup for running or historical runs.</summary>
+    [Parameter] public EventCallback<int> OnInspect { get; set; }
+    /// <summary>Quick delete button on the card in edit mode.</summary>
+    [Parameter] public EventCallback<int> OnDelete { get; set; }
+    [Parameter] public bool ActionsDisabled { get; set; }
+
+    /// <summary>The declared steps of the entry (brain 0056); <see cref="ScenarioSteps.None"/> hides the step track.</summary>
+    [Parameter] public ScenarioSteps Steps { get; set; } = ScenarioSteps.None;
+    [Parameter] public IReadOnlyList<int> FailedPerStep { get; set; } = [];
+    [Parameter] public IReadOnlyList<int>? InFlightPerStep { get; set; }
+    [Parameter] public EventCallback<(int Index, int Step)> OnOpenStep { get; set; }
+    /// <summary>The "now" count of a step was clicked: open the popup showing the bees in flight at that step.</summary>
+    [Parameter] public EventCallback<(int Index, int Step)> OnOpenStepInFlight { get; set; }
+    [Parameter] public EventCallback<(int Index, int Step)> OnOpenStepLogs { get; set; }
+
+    private List<BeeBar> stageBars = [];
+    private double stageMaxMs;
+    private int lastFinished = -1;
+    private IReadOnlyList<BeeRecord>? lastBees;
+    private int runningBarsCount;
+
+    // Outcome counts of the finished bees, kept incrementally: a live render only looks at the bees finished since the last one
+    // (finished bees do not change), instead of walking the whole run on every update.
+    private IReadOnlyList<BeeRecord>? cntBees;
+    private int cntUpTo, cntFailed, cntSlow, cntFast;
+    private void CountOutcomes(int finished)
+    {
+        if (!ReferenceEquals(cntBees, Bees) || finished < cntUpTo)
+        {
+            cntBees = Bees;
+            cntUpTo = cntFailed = cntSlow = cntFast = 0;
+        }
+        for (var i = cntUpTo; i < finished; i++)
+        {
+            var b = Bees[i];
+            if (b.Failed) cntFailed++;
+            else if (b.Outcome == BeeOutcome.Slow) cntSlow++;
+            else cntFast++;
+        }
+        cntUpTo = finished;
+    }
+
+    protected override void OnParametersSet()
+    {
+        if (Idle)
+        {
+            stageBars = [];
+            stageMaxMs = 0;
+            runningBarsCount = 0;
+            lastFinished = -1;
+            return;
+        }
+
+        runningBarsCount = Math.Min(6, Running?.Count ?? (IsLive ? Math.Min(4, View.InFlight) : 0));
+
+        if (!ReferenceEquals(lastBees, Bees) || lastFinished != View.Finished)
+        {
+            lastBees = Bees;
+            lastFinished = View.Finished;
+            var finished = Math.Min(View.Finished, Bees.Count);
+            stageBars = BeeBars.Build(Bees, finished, BeeShow.All, out _, out _, maxBars: StageMaxBars);
+            stageMaxMs = 0;
+            for (var i = 0; i < stageBars.Count; i++)
+                if (stageBars[i].MaxMs > stageMaxMs) stageMaxMs = stageBars[i].MaxMs;
+        }
+    }
+
+    private Task OnCardKey(KeyboardEventArgs e) => e.Key is "Enter" or " " ? OnOpen.InvokeAsync(Index) : Task.CompletedTask;
+
+    private static string BarClass(in BeeBar b)
+    {
+        if (b.Failed > 0) return "bad";
+        if (b.Slow > 0) return "warn";
+        return "good";
+    }
+
+    private static string FmtPct(double pct) =>
+        pct <= 0 ? "0" : pct >= 100 ? "100" : pct < 0.05 ? "<0.1" : pct.ToString("0.0", CultureInfo.InvariantCulture);
+}

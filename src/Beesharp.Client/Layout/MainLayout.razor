@@ -1,0 +1,404 @@
+@using System.Globalization
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject ViewSettings Settings
+@inject EnvironmentsPopupState EnvPopup
+@inject DataModeState DataMode
+@inject ApiRunSource ApiRun
+@inject IRunSource Sim
+@inject IEnvironmentSource Envs
+@inject ScriptApiClient ScriptApi
+@inject NavigationManager Nav
+@inject Beesharp.Client.Assistant.AssistantState Asst
+@inject PhoneState Phone
+@inject IJSRuntime JS
+
+<AppIcons />
+<div class="shell @(Asst.Available && Asst.IsOpen ? "asst-open" : "") @(Phone.IsPhone ? "shell-phone" : "") @(navCollapsed ? "nav-collapsed" : "")">
+    @if (Phone.IsPhone)
+    {
+        <header class="top top-phone">
+            <button type="button" class="icon-btn hamburger" aria-label="Workspace menu" aria-expanded="@Aria.Bool(menuOpen)" @onclick="() => menuOpen = !menuOpen">☰</button>
+            <Breadcrumbs RunMenuOpen="modeMenuOpen" ModeCss="@ModeBtnCss()" OnToggleRunMenu="ToggleModeMenuAsync" />
+            <ActiveRun />
+            <CopyRunLink />
+            <WorkspaceSearch />
+            @if (Asst.Available)
+            {
+                <button type="button" class="icon-btn asst-toggle @(Asst.IsOpen ? "on" : "")" @onclick="() => { modeMenuOpen = false; moreOpen = false; Asst.Toggle(); }" aria-label="Assistant" aria-pressed="@Aria.Bool(Asst.IsOpen)" title="Assistant"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.7A8 8 0 1 1 21 12z"/></svg></button>
+            }
+            <button type="button" class="icon-btn top-more" @onclick="() => { modeMenuOpen = false; moreOpen = true; }" aria-label="More" aria-haspopup="dialog" title="Environment, settings and more">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+            </button>
+        </header>
+        <Sheet Open="moreOpen" OnClose="() => moreOpen = false" Label="More">
+            <div class="more-sheet">
+                <div class="drawer-sec">
+                    <span class="drawer-lbl">Environment</span>
+                    <div class="more-scroll">
+                        <button type="button" class="more-row @(Envs.ActiveName is null ? "on" : "")" @onclick="() => PickEnv(null)"><i aria-hidden="true">@(Envs.ActiveName is null ? "✓" : "")</i>No environment</button>
+                        @foreach (var env in Envs.Environments)
+                        {
+                            var envName = env.Name;
+                            <button type="button" class="more-row @(envName == Envs.ActiveName ? "on" : "")" title="@envName" @onclick="() => PickEnv(envName)"><i aria-hidden="true">@(envName == Envs.ActiveName ? "✓" : "")</i><span class="more-text">@envName</span></button>
+                        }
+                    </div>
+                    <button type="button" class="more-row" @onclick="OpenEnvsFromMore">Configure environments…</button>
+                </div>
+                <div class="drawer-sec">
+                    @if (Asst.Available)
+                    {
+                        <button type="button" class="more-row" @onclick="() => { moreOpen = false; Asst.Toggle(); }">Assistant</button>
+                    }
+                    <button type="button" class="more-row" @onclick="OpenScriptsFromMenu">Custom scripts (.cs)</button>
+                    <button type="button" class="more-row" @onclick="OpenSettingsFromMenu">Settings</button>
+                </div>
+                <div class="drawer-foot"><BuildStamp /></div>
+            </div>
+        </Sheet>
+    }
+    else
+    {
+    <SidebarResizer CssVar="--workspace" Side="left" Min="172" SidebarSelector=".workspace-rail" Label="workspace navigation" VarClass="sb-workspace" Collapsed="navCollapsed" OnToggle="ToggleNavCollapsedAsync" />
+    <aside class="workspace-rail">
+        <WorkspaceNav Close="CloseNavAsync" Collapsed="navCollapsed" OnToggleCollapse="ToggleNavCollapsedAsync"
+                      RecentRuns="recentRuns" OnOpenRun="OpenRecentAsync" OpeningRun="openingRecent" RecentError="@recentError" />
+    </aside>
+    <header class="top">
+        <button type="button" class="icon-btn workspace-toggle" aria-label="Workspace menu" aria-expanded="@Aria.Bool(menuOpen)" @onclick="() => menuOpen = !menuOpen">☰</button>
+        <Breadcrumbs RunMenuOpen="modeMenuOpen" ModeCss="@ModeBtnCss()" OnToggleRunMenu="ToggleModeMenuAsync" RunMenu="@(Phone.IsCompact ? null : ModeMenu)" />
+        <ActiveRun />
+        <CopyRunLink />
+        <WorkspaceSearch />
+        <div class="top-desktop">
+            <BuildStamp />
+            @if (Asst.Available)
+            {
+                <button type="button" class="icon-btn asst-toggle @(Asst.IsOpen ? "on" : "")" @onclick="Asst.Toggle" aria-label="Assistant" aria-pressed="@Aria.Bool(Asst.IsOpen)" title="Assistant"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.7A8 8 0 1 1 21 12z"/></svg></button>
+            }
+        </div>
+
+        <div class="top-mobile">
+            @if (Asst.Available)
+            {
+                <button type="button" class="icon-btn asst-toggle @(Asst.IsOpen ? "on" : "")" @onclick="() => { menuOpen = false; Asst.Toggle(); }" aria-label="Assistant" aria-pressed="@Aria.Bool(Asst.IsOpen)" title="Assistant"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.7A8 8 0 1 1 21 12z"/></svg></button>
+            }
+        </div>
+    </header>
+    }
+
+    @* Small screens: the menu sits outside the header (fixed; a bottom sheet below 760px) so it can rise above the assistant sheet. *@
+    @if (modeMenuOpen && (Phone.IsPhone || Phone.IsCompact))
+    {
+        <div class="mode-menu-mobile">
+            @ModeMenu
+        </div>
+    }
+
+    @if (menuOpen)
+    {
+        <div class="drawer-backdrop" @onclick="CloseMenu" role="presentation"></div>
+        <aside class="top-drawer" aria-label="App menu">
+            <WorkspaceNav Close="CloseNavAsync" RecentRuns="recentRuns" OnOpenRun="OpenRecentAsync" OpeningRun="openingRecent" RecentError="@recentError" />
+        </aside>
+    }
+
+    @if (!DataMode.IsFakeMode && !ApiRun.IsServerReachable)
+    {
+        <div class="offline-banner" role="alert">
+            <span class="offline-dot" aria-hidden="true"></span>
+            <span>Server not reachable · reconnecting…</span>
+            <button type="button" class="btn ghost small" @onclick="ApiRun.RefreshAsync">Retry</button>
+        </div>
+    }
+
+    <main class="main">@Body</main>
+    <AssistantPanel />
+</div>
+
+<AssistantBeeSetHost />
+
+@if (Asst.FullLogs is { } fullLogs)
+{
+    <AssistantLogsDialog Request="fullLogs" @key="fullLogs" />
+}
+
+@if (Settings.IsOpen)
+{
+    <SettingsDialog />
+}
+
+@if (EnvPopup.IsOpen)
+{
+    <EnvironmentsDialog @key="EnvPopup.Version" />
+}
+
+@code {
+    private bool menuOpen, moreOpen, navCollapsed;
+
+    private void PickEnv(string? name) { Envs.SetActive(name); moreOpen = false; }
+    private void OpenEnvsFromMore() { moreOpen = false; Nav.NavigateTo("environments"); }
+
+    private async Task ToggleNavCollapsedAsync()
+    {
+        navCollapsed = !navCollapsed;
+        try { await JS.InvokeVoidAsync("localStorage.setItem", "beesharp.navCollapsed", navCollapsed ? "1" : "0"); }
+        catch { }
+    }
+
+    private bool modeMenuOpen;
+    // One menu, shown under the desktop mode button or as the small-screen sheet. Brain 0068: the mode switch is the fixed header, Import the fixed footer,
+    // the stored runs (there can be a hundred) scroll in between and can be filtered.
+    private RenderFragment ModeMenu => @<DropMenu Class="mode-runs-menu" Label="Data mode and stored runs" OnClose="@(() => modeMenuOpen = false)"
+                                                  Total="storedRuns.Count" @bind-Filter="runFilter" FilterPlaceholder="Filter runs (date, failed)…">
+        <Head>
+            <div class="dd-lbl">Data mode</div>
+            <button type="button" class="dd-item" role="menuitem" @onclick="() => SetModeAsync(false)">
+                <span class="mode-dot live" aria-hidden="true"></span>
+                <span>@(!DataMode.IsFakeMode && !ApiRun.IsViewingHistory ? "✓ " : "")<b>@(ApiRun.HasActiveRun ? "Live run" : "Live mode")</b> <span class="muted">· @(ApiRun.HasActiveRun ? (ApiRun.LivePaused ? "paused" : "running") : "server API")</span></span>
+            </button>
+            <button type="button" class="dd-item" role="menuitem" @onclick="() => SetModeAsync(true)">
+                <span class="mode-dot fake" aria-hidden="true"></span>
+                <span>@(DataMode.IsFakeMode ? "✓ " : "")<b>Fake mode</b> <span class="muted">· simulation</span></span>
+            </button>
+        </Head>
+        <ChildContent>
+            @if (!DataMode.IsFakeMode)
+            {
+                <div class="dd-lbl">Stored runs (@ApiRun.StorageProvider)</div>
+                @if (runsLoading)
+                {
+                    <div class="muted dd-empty">Loading…</div>
+                }
+                else if (storedRuns.Count == 0)
+                {
+                    <div class="muted dd-empty">No stored runs yet.</div>
+                }
+                else
+                {
+                    var shownRuns = storedRuns.Where(r => r.RunId != ApiRun.LiveRunId && RunMatches(r)).ToList();
+                    @if (shownRuns.Count == 0)
+                    {
+                        <div class="dd-none">No run matches “@runFilter”.</div>
+                    }
+                    @foreach (var r in shownRuns)
+                    {
+                        var item = r;
+                        var isCurrent = string.Equals(item.RunId, ApiRun.CurrentRunId, StringComparison.Ordinal);
+                        var slowCount = Math.Max(0, Math.Min(item.SlowBees, item.TotalBees - item.FailedBees));
+                        var fastCount = Math.Max(0, item.TotalBees - item.FailedBees - slowCount);
+                        var fastPct = item.TotalBees > 0 ? fastCount * 100.0 / item.TotalBees : 0.0;
+                        var slowPct = item.TotalBees > 0 ? slowCount * 100.0 / item.TotalBees : 0.0;
+                        var failPct = item.TotalBees > 0 ? item.FailedBees * 100.0 / item.TotalBees : 0.0;
+                        <button type="button" class="dd-item run-item @(isCurrent ? "on" : "")" role="menuitemradio" aria-checked="@Aria.Bool(isCurrent)" @onclick="() => PickRunAsync(item.RunId)" title="@item.RunId">
+                            <span class="run-line">@(isCurrent ? "✓ " : "")<b>@item.StartedUtc.ToLocalTime().ToString("dd MMM HH:mm:ss")</b> <span class="muted">(@item.ElapsedSeconds.ToString("0.#")s)</span></span>
+                            <span class="muted run-sub">@Format.Num(item.TotalBees) bees · @(item.FailedBees > 0 ? $"{item.FailedBees} failed · " : "")@(slowCount > 0 ? $"{slowCount} slow · " : "")@Format.Num((int)Math.Min(int.MaxValue, item.TotalLogs)) logs</span>
+                            @if (item.TotalBees > 0)
+                            {
+                                <span class="sc-hbar dd-run-hbar" aria-hidden="true">
+                                    @if (fastPct > 0) { <i class="good" style="width:@(fastPct.ToString("0.##", CultureInfo.InvariantCulture))%"></i> }
+                                    @if (slowPct > 0) { <i class="warn" style="width:@(slowPct.ToString("0.##", CultureInfo.InvariantCulture))%"></i> }
+                                    @if (failPct > 0) { <i class="bad" style="width:@(failPct.ToString("0.##", CultureInfo.InvariantCulture))%"></i> }
+                                </span>
+                            }
+                        </button>
+                    }
+                }
+            }
+        </ChildContent>
+        <Foot>
+            @if (!DataMode.IsFakeMode)
+            {
+                <label class="dd-item" role="menuitem" style="cursor:pointer" title="Import an exported run (.zip Parquet bundle, .duckdb, or .json)">
+                    <InputFile OnChange="ImportRunFileAsync" accept=".zip,.duckdb,.json" style="display:none" />
+                    <span>@(importingRun ? "Importing…" : "Import run…")</span>
+                </label>
+                @if (!string.IsNullOrEmpty(importError))
+                {
+                    <div class="bad" style="padding:.25rem .55rem;font-size:.76rem">@importError</div>
+                }
+            }
+        </Foot>
+    </DropMenu>;
+    private string runFilter = string.Empty;
+    private bool RunMatches(StoredRunSummary r) =>
+        runFilter.Length == 0
+        || r.StartedUtc.ToLocalTime().ToString("dd MMM HH:mm:ss").Contains(runFilter, StringComparison.OrdinalIgnoreCase)
+        || (runFilter.StartsWith("fail", StringComparison.OrdinalIgnoreCase) && r.FailedBees > 0)
+        || r.RunId.Contains(runFilter, StringComparison.OrdinalIgnoreCase);
+    private bool runsLoading, importingRun;
+    private string? importError;
+    private List<StoredRunSummary> storedRuns = [];
+
+    private async Task ToggleModeMenuAsync()
+    {
+        menuOpen = false;
+        modeMenuOpen = !modeMenuOpen;
+        runFilter = string.Empty;
+        if (!modeMenuOpen || DataMode.IsFakeMode) return;
+        runsLoading = true;
+        try { storedRuns = await ApiRun.ListRunsAsync(200); }
+        finally { runsLoading = false; }
+    }
+
+    private string ModeBtnCss() => DataMode.IsFakeMode ? "fake" : !ApiRun.IsServerReachable ? "offline" : ApiRun.IsViewingHistory ? "history" : "live";
+
+    private async Task SetModeAsync(bool fake)
+    {
+        if (DataMode.IsFakeMode != fake) DataMode.Toggle();
+        if (!fake) ApiRun.ReturnToLive();
+        if (HasRunQuery) Nav.NavigateTo("overview");
+        modeMenuOpen = false;
+        if (!fake && !Sim.IsRunning)
+            storedRuns = await ApiRun.ListRunsAsync(200);
+    }
+
+    private IReadOnlyList<StoredRunSummary> recentRuns = [];
+    private bool openingRecent;
+    private string? recentError;
+    private (bool Live, bool Running, string Id)? recentContext;
+
+    private async Task OpenRecentAsync(string runId)
+    {
+        if (openingRecent || DataMode.IsFakeMode) return;
+        openingRecent = true;
+        recentError = null;
+        try
+        {
+            if (ApiRun.CurrentRunId != runId)
+                await ApiRun.LoadStoredRunAsync(runId);
+            if (ApiRun.CurrentRunId != runId)
+            {
+                recentError = "Could not open this run. Refresh history in Runs.";
+                recentContext = null;
+                return;
+            }
+            await CloseNavAsync();
+            Nav.NavigateTo("overview");
+        }
+        finally { openingRecent = false; }
+    }
+
+    private bool HasRunQuery => System.Web.HttpUtility.ParseQueryString(new Uri(Nav.Uri).Query)["run"] is not null;
+
+    private async Task PickRunAsync(string runId)
+    {
+        modeMenuOpen = false;
+        await Asst.CloseIfMobileAsync();
+        await ApiRun.LoadStoredRunAsync(runId);
+        var path = Nav.ToBaseRelativePath(Nav.Uri).Split('?', '#')[0].Trim('/').ToLowerInvariant();
+        if (HasRunQuery || path is not ("overview" or "calls" or "logs" or "environment"))
+            Nav.NavigateTo("overview");
+    }
+
+    private async Task ImportRunFileAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        if (file is null || importingRun) return;
+        importingRun = true;
+        importError = null;
+        try
+        {
+            await using var stream = file.OpenReadStream(maxAllowedSize: 256L * 1024 * 1024);
+            var (summary, error) = await ApiRun.ImportRunAsync(file.Name, stream);
+            if (error is not null)
+            {
+                importError = error;
+                return;
+            }
+            modeMenuOpen = false;
+            await Asst.CloseIfMobileAsync();
+            if (summary is not null)
+                storedRuns = await ApiRun.ListRunsAsync(200);
+        }
+        catch (Exception ex)
+        {
+            importError = ex.Message;
+        }
+        finally
+        {
+            importingRun = false;
+        }
+    }
+
+    protected override void OnInitialized()
+    {
+        Nav.LocationChanged += OnLocationChanged;
+        Settings.Changed += OnChanged;
+        EnvPopup.Changed += OnChanged;
+        DataMode.Changed += OnChanged;
+        Sim.Changed += OnChanged;
+        ApiRun.Changed += OnChanged;
+        Envs.Changed += OnChanged;
+        Asst.Changed += OnChanged;
+        Phone.Changed += OnChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        modeMenuOpen = false;
+        OnChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await Settings.LoadAsync();
+            await ScriptApi.SyncCatalogAsync();
+            try
+            {
+                var savedNav = await JS.InvokeAsync<string?>("localStorage.getItem", "beesharp.navCollapsed");
+                if (savedNav == "1") { navCollapsed = true; StateHasChanged(); }
+            }
+            catch { }
+        }
+        // Both navigation surfaces share one list. Polling ticks within a run need no history request.
+        var context = (Live: !DataMode.IsFakeMode && ApiRun.IsServerReachable, Running: ApiRun.HasActiveRun, Id: ApiRun.CurrentRunId);
+        if (recentContext != context)
+        {
+            recentContext = context;
+            if (!context.Live)
+            {
+                recentRuns = [];
+                recentError = null;
+                StateHasChanged();
+            }
+            else if (!context.Running || recentRuns.Count == 0)
+            {
+                // The newest entry can be the active run.
+                var runs = await ApiRun.ListRunsAsync(limit: 4);
+                if (recentContext == context)
+                {
+                    recentRuns = runs.Where(r => r.State is not ("Running" or "Paused" or "Preflight" or "Shutdown"))
+                        .OrderByDescending(r => r.StartedUtc).Take(3).ToArray();
+                    StateHasChanged();
+                }
+            }
+        }
+    }
+
+    private void CloseMenu() { menuOpen = false; modeMenuOpen = false; }
+    private async Task CloseNavAsync() { CloseMenu(); await Asst.CloseIfMobileAsync(); }
+    private async Task OpenScriptsFromMenu() { menuOpen = false; moreOpen = false; await Asst.CloseIfMobileAsync(); Nav.NavigateTo("editor"); }
+    private void OpenSettingsFromMenu() { moreOpen = false; Nav.NavigateTo("settings"); }
+
+    private void OnChanged()
+    {
+        try { _ = InvokeAsync(StateHasChanged); }
+        catch (ObjectDisposedException) { }
+    }
+
+    public void Dispose()
+    {
+        Nav.LocationChanged -= OnLocationChanged;
+        Settings.Changed -= OnChanged;
+        EnvPopup.Changed -= OnChanged;
+        DataMode.Changed -= OnChanged;
+        Sim.Changed -= OnChanged;
+        ApiRun.Changed -= OnChanged;
+        Envs.Changed -= OnChanged;
+        Asst.Changed -= OnChanged;
+        Phone.Changed -= OnChanged;
+    }
+}

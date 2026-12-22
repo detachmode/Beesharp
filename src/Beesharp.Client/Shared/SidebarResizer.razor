@@ -1,0 +1,79 @@
+@* Drag handle for resizing a desktop sidebar; double-click resets to the default width. *@
+@implements IAsyncDisposable
+@inject IJSRuntime JS
+
+<div class="sb-resizer sb-@Side @VarClass @(Folded ? "sb-folded" : "")" @onkeydown:stopPropagation>
+    <div class="sb-grip" @ref="el" role="separator" aria-orientation="vertical"
+         aria-label="Resize @Label" aria-valuemin="0" tabindex="0"
+         title="Drag to resize · Double-click to reset · Enter to collapse or expand"></div>
+    <button type="button" class="sb-toggle" @onclick="ToggleAsync" aria-expanded="@Aria.Bool(!Folded)"
+            title="@ToggleLabel" aria-label="@ToggleLabel">
+        <svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+            <path d="M8 2 4 6l4 4" />
+        </svg>
+    </button>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public string CssVar { get; set; } = "";
+    [Parameter, EditorRequired] public string Side { get; set; } = "left";
+    [Parameter] public int Min { get; set; } = 180;
+    [Parameter] public string Label { get; set; } = "sidebar";
+    [Parameter] public bool Collapsed { get; set; }
+    [Parameter] public EventCallback OnToggle { get; set; }
+
+    private bool folded;
+    private bool Folded => OnToggle.HasDelegate ? Collapsed : folded;
+    private string ToggleLabel => (Folded ? "Expand " : "Collapse ") + Label;
+
+    private async Task ToggleAsync()
+    {
+        if (OnToggle.HasDelegate) await OnToggle.InvokeAsync();
+        else folded = !folded;
+    }
+
+    [Parameter] public string? SidebarSelector { get; set; }
+    [Parameter] public string? VarClass { get; set; }
+
+    private ElementReference el;
+    private IJSObjectReference? module;
+    private IJSObjectReference? handle;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        try
+        {
+            module = await JS.InvokeAsync<IJSObjectReference>("import", "./sidebar-resize.js");
+        }
+        catch
+        {
+            return;
+        }
+
+        try
+        {
+            handle = await module.InvokeAsync<IJSObjectReference>("attach", el, new
+            {
+                cssVar = CssVar,
+                side = Side,
+                min = Min,
+                sidebarSelector = SidebarSelector
+            });
+        }
+        catch { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (handle is not null)
+        {
+            try { await handle.InvokeVoidAsync("dispose"); } catch { }
+            try { await handle.DisposeAsync(); } catch { }
+        }
+        if (module is not null)
+        {
+            try { await module.DisposeAsync(); } catch { }
+        }
+    }
+}
