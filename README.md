@@ -71,7 +71,6 @@
 - **[OpenTelemetry Tracing & Jaeger Setup](docs/tracing.md)** — distributed tracing (one bee = one trace), `traceparent` propagation, and OTLP export to Jaeger or an OpenTelemetry Collector.
 - **[CLI Reference](docs/cli.md)** — headless CI runs (`beesharp run`), offline/remote run inspection (`beesharp runs`), and connecting coding harnesses (`beesharp agent`).
 - **[Domain Language](docs/context.md)** — shared vocabulary (bees/actors, scenarios, steps, calls, bursts).
-- **[Release Notes](CHANGELOG.md)** — what changed in each release.
 
 ## Quick Start — Docker Compose
 
