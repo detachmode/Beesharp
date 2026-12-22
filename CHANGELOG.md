@@ -2,6 +2,13 @@
 
 All notable changes to Beesharp are documented here.
 
+## v0.3.15 — 2026-12-22
+
+### Repository migration to Beesharp & README refresh
+
+- Migrated the repository to `detachmode/Beesharp` with updated NuGet and project metadata links.
+- Refreshed `README.md` with updated BeeSharp branding, live UI screenshots, and CI/CD, release, NuGet, and GHCR badges.
+
 ## v0.3.14 — 2026-12-18
 
 ### Shareable run links and scenario results
