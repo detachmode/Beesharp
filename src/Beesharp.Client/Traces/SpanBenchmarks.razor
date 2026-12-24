@@ -9,7 +9,7 @@
             <span>Compare @stats.Endpoint · @Format.Num(stats.Count) @(stats.FailuresOnly ? "failed" : "successful") @(stats.SavedSpansOnly ? "saved spans" : "calls")</span>
             @if (data.Target != null)
             {
-                <button type="button" @onclick="() => Jump.InvokeAsync(data with { Target = null })">← Original B@(data.OriginalBee)</button>
+                <button type="button" @onclick="() => Jump.InvokeAsync(data with { Target = null })"><AppIcon Name="back" Size="14" /> Original B@(data.OriginalBee)</button>
             }
         </div>
         <div class="tx-ranks">

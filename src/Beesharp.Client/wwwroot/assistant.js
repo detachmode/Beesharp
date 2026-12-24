@@ -123,7 +123,7 @@ export function highlightTarget(target, label, body, durationMs = 5000) {
     closeBtn.className = "agent-spotlight-close";
     closeBtn.setAttribute("aria-label", "Dismiss highlight");
     closeBtn.title = "Dismiss highlight (Esc)";
-    closeBtn.textContent = "✕";
+    closeBtn.appendChild(document.querySelector("#spotlight-close-icon").firstElementChild.cloneNode(true));
     head.appendChild(closeBtn);
     card.appendChild(head);
 

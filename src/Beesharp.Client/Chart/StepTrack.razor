@@ -29,7 +29,7 @@
             <div class="sls-row sls-headrow" role="row">
                 <span class="sls-no" role="columnheader"></span>
                 <span class="sls-name" role="columnheader">@if (!Compact) { <span>Step</span> }</span>
-                @if (Live) { <span class="sls-col run" role="columnheader"><HexBadge Kind="spin" Size="15" />Now</span> }
+                @if (Live) { <span class="sls-col run" role="columnheader"><AppIcon Name="active" />Now</span> }
                 @* A neutral heading: red is only for real failures, so a scenario without failures says "Failed 0" in grey. *@
                 <span class="sls-col" role="columnheader">@(before == 0 ? "Failed 0" : "Failed")</span>
             </div>
@@ -42,7 +42,7 @@
                     var gFlight = 0; var gFailed = 0;
                     for (var k = grp.From; k <= grp.To; k++) { gFlight += flight[k]; gFailed += failed[k]; }
                     <div class="sls-row grp @(gFlight > 0 ? "has-run" : "") @(gFailed > 0 ? "has-bad" : "")" role="row">
-                        <span class="sls-no" aria-hidden="true">⋯</span>
+                        <span class="sls-no" aria-hidden="true"><AppIcon Name="more" Size="15" /></span>
                         <button type="button" class="sls-name sls-grp" role="cell" @onclick="() => Expand(grp.From)" @onclick:stopPropagation="true" title="@GroupTitle(grp)">
                             Steps @(grp.From + 1)–@(grp.To + 1) <small>@(grp.Count) steps</small>
                         </button>
@@ -102,7 +102,7 @@
                 </div>
             }
             <div class="sls-row end" role="row">
-                <span class="sls-no" aria-hidden="true">✓</span>
+                <span class="sls-no" aria-hidden="true"><AppIcon Name="check" /></span>
                 <span class="sls-name" role="cell">Finished all steps</span>
                 @if (Live) { <span class="sls-col" role="cell"></span> }
                 <span class="sls-col sls-done @(passedAll > 0 ? "" : "zero")" role="cell" title="Bees that went through every step">@(passedAll > 0 ? Format.Num(passedAll) : "–")</span>

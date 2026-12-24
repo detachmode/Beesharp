@@ -39,7 +39,7 @@
             <span class="stp-dot" aria-hidden="true">
                 @if (step.State == StepState.Current)
                 {
-                    <HexBadge Kind="spin" Size="26" StrokeWidth="9" />
+                    <AppIcon Name="active" Size="20" />
                 }
                 else if (step.State == StepState.Done)
                 {
@@ -65,7 +65,7 @@
                     {
                         <span class="stp-time @(step.SlowCalls > 0 ? "warn" : "")">@Format.Ms(step.DurationMs)</span>
                     }
-                    @if (canOpen) { <span class="stp-chev" aria-hidden="true">@(open ? "▾" : "▸")</span> }
+                    @if (canOpen) { <span class="stp-chev" aria-hidden="true"><AppIcon Name="@(open ? "down" : "right")" Size="13" /></span> }
                 </button>
                 @if (!step.Repeats && step.RepData is not null && step.RepData.TryGetValue(0, out var singleData))
                 {
@@ -148,12 +148,12 @@
     @if (shown < Steps.Count)
     {
         <li class="stp pending stp-fold">
-            <span class="stp-dot" aria-hidden="true"><span class="sls-no">⋯</span></span>
+            <span class="stp-dot" aria-hidden="true"><span class="sls-no"><AppIcon Name="more" Size="15" /></span></span>
             <div class="stp-body">
                 <button type="button" class="stp-head" @onclick="() => showPending = true" title="@string.Join(" → ", Steps.Skip(shown).Select(x => x.Name))">
                     <span class="stp-name">Steps @(shown + 1)–@Steps.Count</span>
                     <span class="stp-word">@(Steps.Count - shown) not reached</span>
-                    <span class="stp-chev" aria-hidden="true">▸</span>
+                    <span class="stp-chev" aria-hidden="true"><AppIcon Name="right" Size="13" /></span>
                 </button>
             </div>
         </li>

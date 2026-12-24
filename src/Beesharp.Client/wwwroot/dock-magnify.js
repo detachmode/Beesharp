@@ -689,7 +689,7 @@ export function attach(root, ref) {
       btn.disabled = btn.dataset.scaleBy === '0.5' ? span <= minSpan : span >= end;
     $('back').hidden = !detail;
     $('open').disabled = !group;
-    $('open').textContent = grouped ? 'Inspect →' : 'Open →';
+    $('open').querySelector('span').textContent = grouped ? 'Inspect' : 'Open';
     $('name').textContent = grouped ? group.members.length + ' bees' : b ? number(b) : '—';
     $('name').style.color = grouped ? accent : b ? colors[b.status] : muted;
     $('stat').textContent = grouped ? 'Longest' : 'Duration';

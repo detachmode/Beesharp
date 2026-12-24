@@ -19,12 +19,12 @@
                 @if (label is not null)
                 {
                     <span class="bsp-scn" title="@label">@label</span>
-                    <a class="bsp-open" href="@open" title="Open B@(Sequence + 1) in the scenario page, with its list, filters and chart">Open in scenario ›</a>
+                    <a class="bsp-open" href="@open" title="Open B@(Sequence + 1) in the scenario page, with its list, filters and chart">Open in scenario <AppIcon Name="right" Size="14" /></a>
                 }
                 else { <span class="bsp-scn muted">B@(Sequence + 1)</span> }
             </div>
             @HeaderActions
-            <button type="button" class="icon-btn" @onclick="CloseAsync" aria-label="Close the bee" title="Close (Esc)">✕</button>
+            <button type="button" class="icon-btn" @onclick="CloseAsync" aria-label="Close the bee" title="Close (Esc)"><AppIcon Name="close" Size="15" /></button>
         </div>
         @if (found is null && !gap)
         {
@@ -62,7 +62,7 @@ else
     [Parameter] public EventCallback<BeeTab> TabChanged { get; set; }
     /// <summary>✕, Escape, or a swipe down on the phone. The page decides how to close (go back in history, or replace the address).</summary>
     [Parameter] public EventCallback OnClose { get; set; }
-    /// <summary>‹ ›: only shown when the page has a list to walk (<see cref="OnStep"/> set).</summary>
+    /// <summary><AppIcon Name="left" Size="14" /> ›: only shown when the page has a list to walk (<see cref="OnStep"/> set).</summary>
     [Parameter] public bool CanPrev { get; set; }
     [Parameter] public bool CanNext { get; set; }
     [Parameter] public EventCallback<int> OnStep { get; set; }

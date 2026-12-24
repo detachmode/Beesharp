@@ -64,7 +64,7 @@
                 {
                     <strong>@run.DisplayTitle</strong>
                 }
-                <span class="caret" aria-hidden="true">▾</span>
+                <span class="caret" aria-hidden="true"><AppIcon Name="down" Size="13" /></span>
             </button>
             @if (RunMenuOpen && RunMenu is not null)
             {
@@ -85,7 +85,7 @@
                             title="Scenario: @current (click to switch scenario)">
                         <span class="scn-crumb-tag">Scenario</span>
                         <strong>@current</strong>
-                        <span class="caret" aria-hidden="true">▾</span>
+                        <span class="caret" aria-hidden="true"><AppIcon Name="down" Size="13" /></span>
                     </button>
                     @if (scenarioMenuOpen)
                     {
@@ -98,7 +98,7 @@
                                 var isCurrent = targetIdx == scnIdx;
                                 <button type="button" class="dd-item @(isCurrent ? "on" : "")" role="menuitemradio" aria-checked="@Aria.Bool(isCurrent)" @onclick="() => PickScenario(targetIdx)">
                                     <span class="scn-dot @ScenarioTone(run, targetIdx)" aria-hidden="true"></span>
-                                    <span>@(isCurrent ? "✓ " : "")<b>@run.Labels[targetIdx]</b></span>
+                                    <span>@if (isCurrent) { <AppIcon Name="selected" Size="14" /> }<b>@run.Labels[targetIdx]</b></span>
                                 </button>
                             }
                         </div>

@@ -14,21 +14,22 @@
 @inject IJSRuntime JS
 
 <AppIcons />
+<span id="spotlight-close-icon" hidden><AppIcon Name="close" Size="15" /></span>
 <div class="shell @(Asst.Available && Asst.IsOpen ? "asst-open" : "") @(Phone.IsPhone ? "shell-phone" : "") @(navCollapsed ? "nav-collapsed" : "")">
     @if (Phone.IsPhone)
     {
         <header class="top top-phone">
-            <button type="button" class="icon-btn hamburger" aria-label="Workspace menu" aria-expanded="@Aria.Bool(menuOpen)" @onclick="() => menuOpen = !menuOpen">☰</button>
+            <button type="button" class="icon-btn hamburger" aria-label="Workspace menu" aria-expanded="@Aria.Bool(menuOpen)" @onclick="() => menuOpen = !menuOpen"><AppIcon Name="menu" Size="19" /></button>
             <Breadcrumbs RunMenuOpen="modeMenuOpen" ModeCss="@ModeBtnCss()" OnToggleRunMenu="ToggleModeMenuAsync" />
             <ActiveRun />
             <CopyRunLink />
             <WorkspaceSearch />
             @if (Asst.Available)
             {
-                <button type="button" class="icon-btn asst-toggle @(Asst.IsOpen ? "on" : "")" @onclick="() => { modeMenuOpen = false; moreOpen = false; Asst.Toggle(); }" aria-label="Assistant" aria-pressed="@Aria.Bool(Asst.IsOpen)" title="Assistant"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.7A8 8 0 1 1 21 12z"/></svg></button>
+                <button type="button" class="icon-btn asst-toggle @(Asst.IsOpen ? "on" : "")" @onclick="() => { modeMenuOpen = false; moreOpen = false; Asst.Toggle(); }" aria-label="Assistant" aria-pressed="@Aria.Bool(Asst.IsOpen)" title="Assistant"><AppIcon Name="chat" Size="20" /></button>
             }
             <button type="button" class="icon-btn top-more" @onclick="() => { modeMenuOpen = false; moreOpen = true; }" aria-label="More" aria-haspopup="dialog" title="Environment, settings and more">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
+                <AppIcon Name="more" Size="20" />
             </button>
         </header>
         <Sheet Open="moreOpen" OnClose="() => moreOpen = false" Label="More">
@@ -36,11 +37,11 @@
                 <div class="drawer-sec">
                     <span class="drawer-lbl">Environment</span>
                     <div class="more-scroll">
-                        <button type="button" class="more-row @(Envs.ActiveName is null ? "on" : "")" @onclick="() => PickEnv(null)"><i aria-hidden="true">@(Envs.ActiveName is null ? "✓" : "")</i>No environment</button>
+                        <button type="button" class="more-row @(Envs.ActiveName is null ? "on" : "")" @onclick="() => PickEnv(null)"><i aria-hidden="true">@if (Envs.ActiveName is null) { <AppIcon Name="selected" Size="14" /> }</i>No environment</button>
                         @foreach (var env in Envs.Environments)
                         {
                             var envName = env.Name;
-                            <button type="button" class="more-row @(envName == Envs.ActiveName ? "on" : "")" title="@envName" @onclick="() => PickEnv(envName)"><i aria-hidden="true">@(envName == Envs.ActiveName ? "✓" : "")</i><span class="more-text">@envName</span></button>
+                            <button type="button" class="more-row @(envName == Envs.ActiveName ? "on" : "")" title="@envName" @onclick="() => PickEnv(envName)"><i aria-hidden="true">@if (envName == Envs.ActiveName) { <AppIcon Name="selected" Size="14" /> }</i><span class="more-text">@envName</span></button>
                         }
                     </div>
                     <button type="button" class="more-row" @onclick="OpenEnvsFromMore">Configure environments…</button>
@@ -65,7 +66,7 @@
                       RecentRuns="recentRuns" OnOpenRun="OpenRecentAsync" OpeningRun="openingRecent" RecentError="@recentError" />
     </aside>
     <header class="top">
-        <button type="button" class="icon-btn workspace-toggle" aria-label="Workspace menu" aria-expanded="@Aria.Bool(menuOpen)" @onclick="() => menuOpen = !menuOpen">☰</button>
+        <button type="button" class="icon-btn workspace-toggle" aria-label="Workspace menu" aria-expanded="@Aria.Bool(menuOpen)" @onclick="() => menuOpen = !menuOpen"><AppIcon Name="menu" Size="19" /></button>
         <Breadcrumbs RunMenuOpen="modeMenuOpen" ModeCss="@ModeBtnCss()" OnToggleRunMenu="ToggleModeMenuAsync" RunMenu="@(Phone.IsCompact ? null : ModeMenu)" />
         <ActiveRun />
         <CopyRunLink />
@@ -74,14 +75,14 @@
             <BuildStamp />
             @if (Asst.Available)
             {
-                <button type="button" class="icon-btn asst-toggle @(Asst.IsOpen ? "on" : "")" @onclick="Asst.Toggle" aria-label="Assistant" aria-pressed="@Aria.Bool(Asst.IsOpen)" title="Assistant"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.7A8 8 0 1 1 21 12z"/></svg></button>
+                <button type="button" class="icon-btn asst-toggle @(Asst.IsOpen ? "on" : "")" @onclick="Asst.Toggle" aria-label="Assistant" aria-pressed="@Aria.Bool(Asst.IsOpen)" title="Assistant"><AppIcon Name="chat" Size="18" /></button>
             }
         </div>
 
         <div class="top-mobile">
             @if (Asst.Available)
             {
-                <button type="button" class="icon-btn asst-toggle @(Asst.IsOpen ? "on" : "")" @onclick="() => { menuOpen = false; Asst.Toggle(); }" aria-label="Assistant" aria-pressed="@Aria.Bool(Asst.IsOpen)" title="Assistant"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.5-4.7A8 8 0 1 1 21 12z"/></svg></button>
+                <button type="button" class="icon-btn asst-toggle @(Asst.IsOpen ? "on" : "")" @onclick="() => { menuOpen = false; Asst.Toggle(); }" aria-label="Assistant" aria-pressed="@Aria.Bool(Asst.IsOpen)" title="Assistant"><AppIcon Name="chat" Size="19" /></button>
             }
         </div>
     </header>
@@ -155,11 +156,11 @@
             <div class="dd-lbl">Data mode</div>
             <button type="button" class="dd-item" role="menuitem" @onclick="() => SetModeAsync(false)">
                 <span class="mode-dot live" aria-hidden="true"></span>
-                <span>@(!DataMode.IsFakeMode && !ApiRun.IsViewingHistory ? "✓ " : "")<b>@(ApiRun.HasActiveRun ? "Live run" : "Live mode")</b> <span class="muted">· @(ApiRun.HasActiveRun ? (ApiRun.LivePaused ? "paused" : "running") : "server API")</span></span>
+                <span>@if (!DataMode.IsFakeMode && !ApiRun.IsViewingHistory) { <AppIcon Name="selected" Size="14" /> }<b>@(ApiRun.HasActiveRun ? "Live run" : "Live mode")</b> <span class="muted">· @(ApiRun.HasActiveRun ? (ApiRun.LivePaused ? "paused" : "running") : "server API")</span></span>
             </button>
             <button type="button" class="dd-item" role="menuitem" @onclick="() => SetModeAsync(true)">
                 <span class="mode-dot fake" aria-hidden="true"></span>
-                <span>@(DataMode.IsFakeMode ? "✓ " : "")<b>Fake mode</b> <span class="muted">· simulation</span></span>
+                <span>@if (DataMode.IsFakeMode) { <AppIcon Name="selected" Size="14" /> }<b>Fake mode</b> <span class="muted">· simulation</span></span>
             </button>
         </Head>
         <ChildContent>
@@ -191,7 +192,7 @@
                         var slowPct = item.TotalBees > 0 ? slowCount * 100.0 / item.TotalBees : 0.0;
                         var failPct = item.TotalBees > 0 ? item.FailedBees * 100.0 / item.TotalBees : 0.0;
                         <button type="button" class="dd-item run-item @(isCurrent ? "on" : "")" role="menuitemradio" aria-checked="@Aria.Bool(isCurrent)" @onclick="() => PickRunAsync(item.RunId)" title="@item.RunId">
-                            <span class="run-line">@(isCurrent ? "✓ " : "")<b>@item.StartedUtc.ToLocalTime().ToString("dd MMM HH:mm:ss")</b> <span class="muted">(@item.ElapsedSeconds.ToString("0.#")s)</span></span>
+                            <span class="run-line">@if (isCurrent) { <AppIcon Name="selected" Size="14" /> }<b>@item.StartedUtc.ToLocalTime().ToString("dd MMM HH:mm:ss")</b> <span class="muted">(@item.ElapsedSeconds.ToString("0.#")s)</span></span>
                             <span class="muted run-sub">@Format.Num(item.TotalBees) bees · @(item.FailedBees > 0 ? $"{item.FailedBees} failed · " : "")@(slowCount > 0 ? $"{slowCount} slow · " : "")@Format.Num((int)Math.Min(int.MaxValue, item.TotalLogs)) logs</span>
                             @if (item.TotalBees > 0)
                             {

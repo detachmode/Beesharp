@@ -144,3 +144,4 @@ What follows from it: limits, things to keep in mind, follow-up work.
 | [0104](0104-trace-context.md) | Scenario and timing context in the trace browser | Implemented |
 | [0105](0105-burst-window.md) | Scenario chart burst grouping and window boundaries | Implemented |
 | [0106](0106-paired-spans.md) | Paired original and percentile spans on one time axis | Implemented |
+| [0109](0109-shared-icons.md) | Shared icons for navigation, controls and run states | Implemented |

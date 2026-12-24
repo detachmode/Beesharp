@@ -19,7 +19,7 @@
                value="@text" aria-label="Duration" placeholder="e.g. 90, 2m, 1h 30m" title="@(invalid ? "Use a time like 90, 2m, 1h 30m or 1:30:00" : "Type a time, for example 90, 2m or 1h 30m")"
                disabled="@Disabled" aria-invalid="@Aria.Bool(invalid || Invalid)" @oninput="OnInput" @onchange="OnChange" />
         <button type="button" class="dur-more" aria-label="Usual durations" aria-haspopup="menu" aria-expanded="@Aria.Bool(menuOpen)" title="Usual durations"
-                disabled="@Disabled" @onclick="() => menuOpen = !menuOpen">▾</button>
+                disabled="@Disabled" @onclick="() => menuOpen = !menuOpen"><AppIcon Name="down" Size="13" /></button>
         @if (menuOpen)
         {
             <DropMenu Class="right dur-menu" Label="Usual durations" OnClose="@(() => menuOpen = false)" Total="DurationScale.Presets.Count">
@@ -30,7 +30,7 @@
                         var seconds = p;
                         var current = seconds == Seconds;
                         <button type="button" class="dd-item @(current ? "on" : "")" role="menuitemradio" aria-checked="@Aria.Bool(current)" @onclick="() => Pick(seconds)">
-                            <span class="dd-check" aria-hidden="true">@(current ? "✓" : "")</span>
+                            <span class="dd-check" aria-hidden="true">@if (current) { <AppIcon Name="selected" Size="14" /> }</span>
                             <span class="dd-text">@DurationScale.Format(seconds)</span>
                         </button>
                     }

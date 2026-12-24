@@ -52,7 +52,7 @@
                     @if (!string.IsNullOrWhiteSpace(filter))
                     {
                         <button type="button" class="tx-filter-tag" title="Clear search filter" @onclick='() => filter = ""'>
-                            “@filter.Trim()” <span aria-hidden="true">×</span>
+                            “@filter.Trim()” <span aria-hidden="true"><AppIcon Name="close" Size="15" /></span>
                         </button>
                     }
                 </div>
@@ -98,13 +98,11 @@
                     aria-pressed="@Aria.Bool(!railCollapsed)"
                     title="@(railCollapsed ? "Show saved traces" : "Hide saved traces")"
                     @onclick="() => railCollapsed = !railCollapsed">
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                    <rect x="3" y="4" width="18" height="16" rx="2"/><line x1="9" y1="4" x2="9" y2="20"/>
-                </svg>
+                <AppIcon Name="panel" />
             </button>
             @if (!string.IsNullOrEmpty(Branch))
             {
-                <button type="button" class="btn ghost small tx-back-btn" title="Go back" @onclick="GoBack">← Back</button>
+                <button type="button" class="btn ghost small tx-back-btn" title="Go back" @onclick="GoBack"><AppIcon Name="back" Size="14" /> Back</button>
             }
             @if (trace is { Found: true } && rows.Count > 0)
             {
@@ -144,7 +142,7 @@
                     </label>
                     @if (NextSlowStep() is { } next)
                     {
-                        <button type="button" class="btn ghost small tx-jump" title="Isolate @next.Name" @onclick="() => ChooseStep(next.SpanId)">@(StepSelection == "" ? "Show slow step" : "Next slow step") →</button>
+                        <button type="button" class="btn ghost small tx-jump" title="Isolate @next.Name" @onclick="() => ChooseStep(next.SpanId)">@(StepSelection == "" ? "Show slow step" : "Next slow step") <AppIcon Name="next" Size="14" /></button>
                     }
                 </div>
             }

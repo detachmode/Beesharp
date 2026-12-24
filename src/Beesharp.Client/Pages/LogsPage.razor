@@ -154,7 +154,7 @@
             @foreach (var chip in chips)
             {
                 var remove = chip.Remove;
-                <span class="lg-chip"><span>@chip.Text</span><button type="button" aria-label="Remove filter @chip.Text" title="Remove" @onclick="() => Apply(remove(filter))">✕</button></span>
+                <span class="lg-chip"><span>@chip.Text</span><button type="button" aria-label="Remove filter @chip.Text" title="Remove" @onclick="() => Apply(remove(filter))"><AppIcon Name="close" Size="15" /></button></span>
             }
             @if (chips.Count > 0)
             {
@@ -163,7 +163,7 @@
             <span class="spacer"></span>
             @if (Sim.IsRunning && UseServerOrLocal)
             {
-                <span class="lg-live" title="@(atEnd ? "Following the newest lines" : "New lines arrive; scroll to the bottom to follow them")"><i aria-hidden="true"></i>Live</span>
+                <span class="lg-live" title="@(atEnd ? "Following the newest lines" : "New lines arrive; scroll to the bottom to follow them")"><AppIcon Name="active" Size="14" />Live</span>
             }
             <span class="lg-count" role="status" aria-live="polite">@Format.Plural((int)Math.Min(int.MaxValue, total), "line", "lines")</span>
         </div>
@@ -200,7 +200,7 @@
                 }
                 @if (!atEnd && total > 0)
                 {
-                    <button type="button" class="lg-latest" @onclick="ToEndAsync" title="Jump to the newest line">↓ Latest</button>
+                    <button type="button" class="lg-latest" @onclick="ToEndAsync" title="Jump to the newest line"><AppIcon Name="arrow-down" Size="14" /> Latest</button>
                 }
             }
         </div>

@@ -18,9 +18,7 @@
             <NavLink class="nav-item" href="overview" @onclick="Assistant.CloseIfMobileAsync">
                 @if (scenario)
                 {
-                    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                        <path d="M20 12H4m7-7-7 7 7 7" />
-                    </svg>
+                    <AppIcon Name="back" />
                 }
                 else
                 {
@@ -39,7 +37,7 @@
         @if (!Mode.IsFakeMode && !string.IsNullOrEmpty(Api.CurrentRunId))
         {
             <a class="run-export" href="@($"api/runs/{Uri.EscapeDataString(Api.CurrentRunId)}/export?format=parquet")" download title="Export run as Parquet (.zip)" aria-label="Export run">
-                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6"/></svg>
+                <AppIcon Name="export" Size="17" />
                 <span>Export</span>
             </a>
         }

@@ -5,12 +5,7 @@
         aria-label="@(Wrapped ? "Disable line wrap" : "Enable line wrap")"
         title="@(Wrapped ? "Line wrap: On (click to disable)" : "Line wrap: Off (click to enable)")"
         @onclick="Toggle">
-    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M3 6h18"/>
-        <path d="M3 12h15a3 3 0 1 1 0 6h-4"/>
-        <polyline points="16 16 14 18 16 20"/>
-        <path d="M3 18h7"/>
-    </svg>
+    <AppIcon Name="wrap" Size="15" />
 </button>
 
 @code {

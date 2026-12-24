@@ -52,7 +52,7 @@
                 <span class="history-tag">PLAN EDITOR</span>
             }
             <div class="preset-title-row">
-                <h1 class="heading-with-ico"><AppIcon Name="@(isIdlePlan ? "gauge" : "chart")" Size="22" /><span>@planTitle</span></h1>
+                <h1 class="heading-with-ico"><AppIcon Name="@(isIdlePlan ? "plans" : "chart")" Size="21" /><span>@planTitle</span></h1>
                 @if (isIdlePlan)
                 {
                     <span class="pe-plan-summary mono">@plan.Scenarios.Count @(plan.Scenarios.Count == 1 ? "scenario" : "scenarios") · @Format.Rate(totalPlanRate) bees/min · ~@(estTotalBees >= 1000 ? (estTotalBees / 1000.0).ToString("0.#", System.Globalization.CultureInfo.InvariantCulture) + "k" : estTotalBees.ToString(System.Globalization.CultureInfo.InvariantCulture)) bees</span>
@@ -66,7 +66,8 @@
         @if (isIdlePlan && !DataMode.IsFakeMode && returnRunId is not null)
         {
             <button type="button" class="btn secondary small" disabled="@openingResults" @onclick="ReturnToResultsAsync">
-                @(openingResults ? "Opening results…" : "← Back to results")
+                @if (!openingResults) { <AppIcon Name="back" Size="14" /> }
+                @(openingResults ? "Opening results…" : "Back to results")
             </button>
         }
         @if (isIdlePlan && returnError)
@@ -80,7 +81,7 @@
         <div class="pe-undo-toast" role="status">
             <span>@undoMessage</span>
             <button type="button" class="btn secondary small pe-undo-btn" @onclick="UndoPlanChange">Undo</button>
-            <button type="button" class="icon-btn" @onclick="DismissUndo" aria-label="Dismiss">✕</button>
+            <button type="button" class="icon-btn" @onclick="DismissUndo" aria-label="Dismiss"><AppIcon Name="close" Size="15" /></button>
         </div>
     }
 
@@ -110,9 +111,9 @@
             </div>
             <div class="history-info-stats">
                 <span class="hi-stat"><small>duration</small> <b>@Format.Time(s.Elapsed)</b></span>
-                <span class="hi-stat @(totalFast > 0 ? "good" : "zero")"><AppIcon Name="check" Size="15" /> <b>@Format.Num(totalFast)</b> <small>fast</small></span>
-                <span class="hi-stat @(totalFailed > 0 ? "bad" : "zero")"><AppIcon Name="fail" Size="15" /> <b>@Format.Num(totalFailed)</b> <small>failed</small></span>
-                <span class="hi-stat @(totalSlow > 0 ? "warn" : "zero")"><AppIcon Name="clock" Size="15" /> <b>@Format.Num(totalSlow)</b> <small>slow</small></span>
+                <span class="hi-stat @(totalFast > 0 ? "good" : "zero")"><AppIcon Name="check" /> <b>@Format.Num(totalFast)</b> <small>fast</small></span>
+                <span class="hi-stat @(totalFailed > 0 ? "bad" : "zero")"><AppIcon Name="fail" /> <b>@Format.Num(totalFailed)</b> <small>failed</small></span>
+                <span class="hi-stat @(totalSlow > 0 ? "warn" : "zero")"><AppIcon Name="clock" /> <b>@Format.Num(totalSlow)</b> <small>slow</small></span>
                 @if (!DataMode.IsFakeMode)
                 {
                     <span class="hi-stat"><small>logs</small> <b>@Format.Num((int)Math.Min(int.MaxValue, ApiRun.TotalServerLogs))</b></span>
@@ -139,14 +140,14 @@
             </div>
             <div class="run-metrics-stats">
                 <button type="button" @onclick="() => Logs.Show()" title="Open logs">
-                    <small>In flight</small><strong>@Format.Num(s.Scenarios.Sum(x => x.InFlight))</strong>
+                    <small><AppIcon Name="active" Size="14" /> In flight</small><strong>@Format.Num(s.Scenarios.Sum(x => x.InFlight))</strong>
                 </button>
                 <div><small>Bees/min</small><strong>@rate <em>/ @Format.Num(totalPlanRate)</em></strong></div>
                 <button type="button" @onclick="() => Logs.Show(null, null, BeeShow.Failed)" title="Open failed bee logs">
-                    <small>Failed</small><strong class="@(failed > 0 ? "bad" : "")">@Format.Num(failed)</strong>
+                    <small><AppIcon Name="fail" Size="14" /> Failed</small><strong class="@(failed > 0 ? "bad" : "")">@Format.Num(failed)</strong>
                 </button>
                 <button type="button" @onclick="() => Logs.Show(null, null, BeeShow.Slow)" title="Open slow bee logs">
-                    <small>Slow</small><strong class="@(slow > 0 ? "warn" : "")">@Format.Num(slow)</strong>
+                    <small><AppIcon Name="clock" Size="14" /> Slow</small><strong class="@(slow > 0 ? "warn" : "")">@Format.Num(slow)</strong>
                 </button>
             </div>
         </section>
@@ -181,7 +182,7 @@
                     {
                         <button type="button" class="btn ghost danger small" disabled="@locked" @onclick="RemovePreflight">Remove</button>
                     }
-                    <button type="button" class="icon-btn" @onclick="() => preflightPickerOpen = false" aria-label="Close">✕</button>
+                    <button type="button" class="icon-btn" @onclick="() => preflightPickerOpen = false" aria-label="Close"><AppIcon Name="close" Size="15" /></button>
                 </div>
                 @if (pickList.Count >= DropMenu.FilterFrom)
                 {
@@ -203,7 +204,7 @@
                 <ul class="add-menu inline pinned" aria-label="Create">
                     <li>
                         <button type="button" @onclick='() => Nav.NavigateTo(forShutdown ? "editor?shutdown=new" : "editor?preflight=new")'>
-                            <b>@(forShutdown ? "+ Create new shutdown .cs…" : "+ Create new preflight .cs…")</b>
+                            <b><AppIcon Name="plus" Size="14" /> @(forShutdown ? "Create new shutdown .cs…" : "Create new preflight .cs…")</b>
                             <span>Open the C# Script Editor with @(forShutdown ? "a shutdown" : "a preflight") template</span>
                         </button>
                     </li>
@@ -218,7 +219,7 @@
                         @onclick="StartRun"
                         title="@(Sim.HasActiveRun ? "Wait for the active run to finish before starting another run" : hasPreflight ? "Run the preflight, then start the scenarios" : "Start load test run")">
                     <span class="run-pf-play" aria-hidden="true">
-                        <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2v13.6a.8.8 0 0 0 1.2.7l11-6.8a.8.8 0 0 0 0-1.4l-11-6.8A.8.8 0 0 0 8 5.2z"/></svg>
+                        <AppIcon Name="play" Size="13" />
                     </span>
                     <span class="run-pf-text"><b>Start run</b></span>
                 </button>
@@ -260,7 +261,7 @@
                     <h2>Plan &amp; Lifecycle</h2>
                     <div class="pe-sub">Duration, concurrency cap &amp; lifecycle hooks</div>
                 </div>
-                <button type="button" class="icon-btn" @onclick="() => selected = -1" aria-label="Close panel" title="Close panel">✕</button>
+                <button type="button" class="icon-btn" @onclick="() => selected = -1" aria-label="Close panel" title="Close panel"><AppIcon Name="close" Size="15" /></button>
             </div>
             <div class="detail-body pe-insp-body">
                 <div class="pe-sec-head"><span>Run Limits</span></div>
@@ -381,9 +382,9 @@
                                 <button type="button" class="btn ghost small" @onclick='() => Nav.NavigateTo($"editor?scenario={Uri.EscapeDataString(c.ScenarioId)}{runQs}")' title="Inspect this compiled scenario's C# code in the Editor">View C#</button>
                             }
                             <button type="button" class="icon-btn danger" @onclick="Remove" disabled="@locked" aria-label="Remove scenario" title="Remove scenario">
-                                <svg class="yt-ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v3"/></svg>
+                                <AppIcon Name="remove" Size="15" />
                             </button>
-                            <button type="button" class="icon-btn" @onclick="() => selected = -1" aria-label="Close panel" title="Close panel">✕</button>
+                            <button type="button" class="icon-btn" @onclick="() => selected = -1" aria-label="Close panel" title="Close panel"><AppIcon Name="close" Size="15" /></button>
                         </div>
                         @if (scenario is null)
                         {
@@ -397,7 +398,7 @@
                                     <ScenarioDescription Text="@scenario.Description" />
                                 }
                                 <div class="pe-sec-head">
-                                    <span class="pe-sec-title"><AppIcon Name="gauge" Size="21" />Identity &amp; Spawning</span>
+                                    <span class="pe-sec-title"><AppIcon Name="timer" Size="21" />Identity &amp; Spawning</span>
                                     <span class="mono pe-sec-rate">@Format.Rate(c.EffectiveRatePerMinute()) @Terms.PerMinuteShort</span>
                                 </div>
                                 <div class="pe-param-list">
@@ -413,11 +414,11 @@
                                             <div class="pe-ctl">
                                                 <div class="seg" role="group" aria-labelledby="pattern-label" title="Linear: bees start evenly. Bursts: several bees start at once, now and then.">
                                                     <button type="button" class="@(c.Pattern == SpawningPattern.Linear ? "on" : "")" aria-pressed="@Aria.Bool(c.Pattern == SpawningPattern.Linear)" disabled="@locked" @onclick="() => SetPattern(SpawningPattern.Linear)">
-                                                        <svg width="22" height="18" viewBox="0 0 24 20" aria-hidden="true"><path d="M3 5v10M9 5v10M15 5v10M21 5v10" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+                                                        <AppIcon Name="linear" Size="20" />
                                                         Linear
                                                     </button>
                                                     <button type="button" class="@(c.Pattern == SpawningPattern.Bursts ? "on" : "")" aria-pressed="@Aria.Bool(c.Pattern == SpawningPattern.Bursts)" disabled="@locked" @onclick="() => SetPattern(SpawningPattern.Bursts)">
-                                                        <svg width="22" height="18" viewBox="0 0 24 20" aria-hidden="true"><path d="M2 5v10M5 5v10M8 5v10M16 5v10M19 5v10M22 5v10" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+                                                        <AppIcon Name="bursts" Size="20" />
                                                         Bursts
                                                     </button>
                                                 </div>
@@ -580,7 +581,7 @@
                 <h2>Current plan is empty</h2>
                 <p class="muted">Add a scenario from the catalog to get started.</p>
                 <div class="plan-empty-actions">
-                    <button type="button" class="btn primary" @onclick="ToggleAdd" disabled="@locked">+ Add scenario</button>
+                    <button type="button" class="btn primary" @onclick="ToggleAdd" disabled="@locked"><AppIcon Name="plus" Size="14" /> Add scenario</button>
                 </div>
             </section>
         }
@@ -598,7 +599,7 @@
                 }
 
                 <button type="button" class="pe-card-add" @onclick="ToggleAdd" disabled="@locked" aria-haspopup="dialog" aria-expanded="@Aria.Bool(addOpen)">
-                    <span class="pe-plus-ring">+</span>
+                    <span class="pe-plus-ring"><AppIcon Name="plus" Size="15" /></span>
                     <b>Add scenario</b>
                     <span class="mono">Append to load mix</span>
                 </button>
@@ -622,7 +623,7 @@
                             <h2>Add scenario</h2>
                         </div>
                         <span class="pe-add-count mono">@filteredScenarios.Count</span>
-                        <button type="button" class="icon-btn" @onclick="() => addOpen = false" aria-label="Close">✕</button>
+                        <button type="button" class="icon-btn" @onclick="() => addOpen = false" aria-label="Close"><AppIcon Name="close" Size="15" /></button>
                     </div>
                     <div class="pe-add-search">
                         <input type="text" placeholder="Filter scenarios…" aria-label="Filter scenario types"

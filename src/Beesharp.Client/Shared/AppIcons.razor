@@ -1,131 +1,71 @@
-@* Shared colorful gradient SVG icon sprite from the Beesharp design study (mounted once in MainLayout). *@
-<svg width="0" height="0" style="position:absolute;width:0;height:0;overflow:hidden;pointer-events:none" aria-hidden="true">
+@* Mounted once by MainLayout. AppIcon supplies the common 24-unit grid and stroke. *@
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
     <defs>
-        <linearGradient id="ic-g-blue" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#81caff" /><stop offset="1" stop-color="#3b82f6" /></linearGradient>
-        <linearGradient id="ic-g-aqua" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#67e8f9" /><stop offset="1" stop-color="#0ea5e9" /></linearGradient>
-        <linearGradient id="ic-g-cobalt" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#60a5fa" /><stop offset="1" stop-color="#2563eb" /></linearGradient>
-        <linearGradient id="ic-g-iris" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#d8b4fe" /><stop offset="1" stop-color="#9333ea" /></linearGradient>
-        <linearGradient id="ic-g-pink" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#f472b6" /><stop offset="1" stop-color="#db2777" /></linearGradient>
-        <linearGradient id="ic-g-coral" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#ff9a8b" /><stop offset="1" stop-color="#f43f5e" /></linearGradient>
-        <linearGradient id="ic-g-peach" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#ffd180" /><stop offset="1" stop-color="#fb923c" /></linearGradient>
-        <linearGradient id="ic-g-emerald" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#6ee7b7" /><stop offset="1" stop-color="#10b981" /></linearGradient>
-        <linearGradient id="ic-g-teal" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#2dd4bf" /><stop offset="1" stop-color="#0d9488" /></linearGradient>
-        <linearGradient id="ic-g-mint" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#a7f3d0" /><stop offset="1" stop-color="#34d399" /></linearGradient>
-        <linearGradient id="ic-g-lime" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#d9f99d" /><stop offset="1" stop-color="#65a30d" /></linearGradient>
-        <linearGradient id="ic-g-honey" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#fff294" /><stop offset="1" stop-color="#ff960a" /></linearGradient>
-        <linearGradient id="ic-g-amber" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#fde68a" /><stop offset="1" stop-color="#f59e0b" /></linearGradient>
-        <linearGradient id="ic-g-slate" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#cbd5e1" /><stop offset="1" stop-color="#64748b" /></linearGradient>
-        <linearGradient id="ic-g-wing" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#e9fbff" /><stop offset="1" stop-color="#74bcf6" /></linearGradient>
-        <linearGradient id="ic-g-ink" x1=".2" y1="0" x2=".8" y2="1"><stop stop-color="#575165" /><stop offset="1" stop-color="#261e30" /></linearGradient>
-        <linearGradient id="ic-g-clock" x2="0" y2="1"><stop stop-color="#ffdf81" /><stop offset="1" stop-color="#f5a012" /></linearGradient>
-        <linearGradient id="ic-g-fail" x2="0" y2="1"><stop stop-color="#ff9e99" /><stop offset="1" stop-color="#fa535d" /></linearGradient>
-        <linearGradient id="ic-g-check" x2="0" y2="1"><stop stop-color="#70ebc3" /><stop offset="1" stop-color="#1bc58e" /></linearGradient>
+        @* Workspace and run navigation *@
+        <g id="ic-runs" color="#54baff" stroke="currentColor"><path d="M2.5 4v5H7.5 M3 9a9.5 9.5 0 1 1 0 6" /><path fill="currentColor" d="M10.5 8.8v6.4l5-3.2z" /></g>
+        <g id="ic-traces" color="#b193ff" stroke="currentColor"><path d="M3 5v8q0 1 2 1h2m1 0v4q0 2 2 2h2" /><path fill="currentColor" d="M3 4H21v3H3z M8 12H18v3H8z M13 19h8v2h-8z" /></g>
+        <g id="ic-compare" color="#ff9261" stroke="currentColor"><path d="M3 8h17m-5-5 5 5-5 5M21 16H4m5-5-5 5 5 5" /></g>
+        <g id="ic-flask" color="#a0e35c" stroke="currentColor"><path d="M8 3h8m-6 0v6L4 18q-1 3 2 3h12q3 0 2-3l-6-9V3M7 14h10" /><path fill="currentColor" d="M7 14h10l3 6H4z" /></g>
+        <g id="ic-plans" color="#ffd052" stroke="currentColor"><path d="M6 4h12q2 0 2 2v13q0 2-2 2H6q-2 0-2-2V6q0-2 2-2M9 3h6v3H9zM8 11h8m-8 5h5" /><path fill="currentColor" d="M9 3h6v3H9z" /></g>
+        <g id="ic-code" color="#fa86cb" stroke="currentColor"><path d="M7 6l-5 6 5 6m10-12 5 6-5 6M14 3l-4 18" /></g>
+        <g id="ic-stack" color="#39dcbe" stroke="currentColor"><path d="M2 12l10 5 10-5M2 17l10 5 10-5" /><path fill="currentColor" d="M2 7l10-5 10 5-10 5z" /></g>
+        <g id="ic-sliders" color="#c3cfdf" stroke="currentColor"><path d="M3 7h3m6 0h9M3 17h9m6 0h3" /><path fill="currentColor" d="M6 7a3 3 0 1 0 6 0 3 3 0 1 0-6 0M12 17a3 3 0 1 0 6 0 3 3 0 1 0-6 0" /></g>
+        <g id="ic-chart" color="#6e96ff" stroke="currentColor"><path fill="currentColor" d="M3 14h4v7H3z M10 9h4v12h-4z M17 3h4v18h-4z" /></g>
+        <g id="ic-calls" color="#ea89ff" stroke="currentColor"><path d="M5 8v9q0 1 1 1h9M5 10q0-4 5-4h5" /><path fill="currentColor" d="M15 3h6v6h-6zM15 15h6v6h-6z" /></g>
+        <g id="ic-logs" color="#ffae49" stroke="currentColor"><path d="M9 5h12M9 12h9M9 19h12 M3 5h1M3 12h1M3 19h1" /></g>
+        <g id="ic-runtime" color="#47e3ee" stroke="currentColor"><path d="M3 6v12a9 3.5 0 0 0 18 0V6M3 12a9 3.5 0 0 0 18 0" /><path fill="currentColor" d="M3 6a9 3.5 0 1 0 18 0 9 3.5 0 1 0-18 0" /></g>
 
-        <g id="ic-chart" stroke="none">
-            <rect x="1" y="12" width="6" height="10" rx="1.8" fill="url(#ic-g-aqua)" />
-            <rect x="9" y="7" width="6" height="15" rx="1.8" fill="url(#ic-g-blue)" />
-            <rect x="17" y="2" width="6" height="20" rx="1.8" fill="url(#ic-g-cobalt)" />
-        </g>
+        @* Inspection and clipboard *@
+        <g id="ic-inspect" color="#8dbaff" stroke="currentColor"><path d="M2 12Q12 -3 22 12Q12 27 2 12Z" /><path fill="currentColor" d="M9 12a3 3 0 1 0 6 0 3 3 0 1 0-6 0" /></g>
+        <g id="ic-copy" color="#fff1c9" stroke="currentColor"><path d="M6 15H3V3h12v3" /><path fill="currentColor" d="M9 9h12v12H9z" /></g>
 
-        <g id="ic-dead-bee" stroke="none" transform="translate(0 0.5) rotate(-45 12 13.5)">
-            <path fill="url(#ic-g-wing)" d="M10 10C2 1 14-1 13 8C16-1 25 6 16 11Z" />
-            <path fill="url(#ic-g-honey)" d="M7 7h8c4 0 6 2 7 5l2 1.5-2 1.5c-1 3-3 5-7 5H7a6.5 6.5 0 0 1 0-13Z" />
-            <path fill="#352937" d="M12 7h3q2 6.5 0 13h-3q2-6.5 0-13Zm5.5.3q2 .6 3.2 2.4.9 3.8 0 7.6-1.2 1.8-3.2 2.4 2-6.2 0-12.4Z" />
-            <path fill="none" stroke="#352937" stroke-width="1.35" stroke-linecap="round" d="M2.75 13.4h3.2m-1.6-1.6V15m3.9-1.6h3.2m-1.6-1.6V15" />
-        </g>
+        @* Run status and selection *@
+        <g id="ic-check" color="#34d399" stroke="currentColor"><circle cx="12" cy="12" r="9.5" /><path d="M7 12l3.4 3.5L17 8.5" /></g>
+        <g id="ic-fail" color="#ff626b" stroke="currentColor"><circle cx="12" cy="12" r="9.5" /><path d="M8.5 8.5l7 7m0-7-7 7" /></g>
+        <g id="ic-clock" color="#fbbf24" stroke="currentColor"><circle cx="12" cy="12" r="9.5" /><path d="M12 6.5V12l4 2.5" /></g>
+        <g id="ic-active" color="#61aaff" stroke="currentColor"><path d="M2 12h5l3-8 4 16 3-8h5" /></g>
+        <g id="ic-selected" color="#34d399" stroke="currentColor"><path d="M4 12l5 5L20 6" /></g>
 
-        <g id="ic-bee" stroke="none">
-            <path d="M10 7 8 2m6 5 2-5" stroke="#dc9231" stroke-width="1.6" stroke-linecap="round" />
-            <path fill="url(#ic-g-wing)" stroke="#82bfea" stroke-width=".6" d="M10 11C2-2-5 16 7 16L12 12 17 16C29 16 22-2 14 11Z" />
-            <path fill="url(#ic-g-ink)" d="M6.5 11a5.5 5.5 0 0 1 11 0v3q0 6-5.5 9-5.5-3-5.5-9z" />
-            <path fill="url(#ic-g-honey)" d="M6.5 10a5.6 5.6 0 0 1 11 0zm0 2.5h11v3h-11zM7.3 18h9.4q-1 2.5-4.7 5-3.7-2.5-4.7-5" />
-        </g>
+        @* Scenarios and parameters *@
+        <g id="ic-cube" color="#93b4ff" stroke="currentColor"><path d="M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5m-9 5v10" /></g>
+        <g id="ic-parameters" color="#ffca70" stroke="currentColor"><path d="M6 2v4m0 6v10M3 6h6v6H3zM18 2v10m0 6v4m-3-10h6v6h-6z" /></g>
+        <g id="ic-bee" color="#ffcf58" stroke="currentColor"><path d="M5 10c-5-8 7-10 7 0 0-10 12-8 7 0M3 10h13a5 5 0 1 1 0 10H9q-5 0-6-10zM8 10v9m4-9v10m5-6v1" /></g>
+        <g id="ic-dead-bee" color="#ff626b" stroke="currentColor"><path d="M3 13h13a4 4 0 1 1 0 8H9q-5 0-6-8zM8 13v7m4-7v8M10 3l6 6m0-6-6 6" /></g>
 
-        <g id="ic-code" fill="none" stroke="url(#ic-g-iris)" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round">
-            <path d="m6.6 7-5 5 5 5m10.8-10 5 5-5 5" />
-            <path stroke="url(#ic-g-pink)" d="m14 3-4 18" />
-        </g>
-
-        <g id="ic-cube" stroke="none">
-            <path fill="url(#ic-g-aqua)" d="M12 1 23 7 12 13 1 7Z" />
-            <path fill="url(#ic-g-cobalt)" d="M1 7 12 13V24L1 18Z" />
-            <path fill="url(#ic-g-iris)" d="M23 7 12 13V24L23 18Z" />
-        </g>
-        <g id="ic-calls" stroke="none">
-            <path d="M5 6v10q0 3 3 3h10M5 11h13" fill="none" stroke="#799aed" stroke-width="2.6" />
-            <circle cx="5" cy="5" r="4" fill="url(#ic-g-iris)" />
-            <circle cx="18" cy="11" r="3.6" fill="url(#ic-g-aqua)" />
-            <circle cx="18" cy="19" r="3.6" fill="url(#ic-g-mint)" />
-        </g>
-        <g id="ic-logs" stroke="none">
-            <path fill="url(#ic-g-peach)" d="M2 3h20v4H2zm0 7h20v4H2zm0 7h14v4H2z" />
-            <path fill="#f58950" d="M2 3h4v4H2zm0 7h4v4H2zm0 7h4v4H2z" />
-        </g>
-        <g id="ic-runtime" stroke="none">
-            <path fill="url(#ic-g-teal)" d="M2 6h20v12c0 6-20 6-20 0Z" />
-            <path d="M2 11c0 6 20 6 20 0" fill="none" stroke="#105964" stroke-width="1.5" />
-            <ellipse cx="12" cy="6" rx="10" ry="4.5" fill="url(#ic-g-mint)" />
-        </g>
-
-        <g id="ic-parameters" stroke="none">
-            <path d="M7 2C2 2 7 12 1.5 12 7 12 2 22 7 22M17 2c5 0 0 10 5.5 10C17 12 22 22 17 22"
-                  fill="none" stroke="url(#ic-g-iris)" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
-            <path d="M9 8h6M9 16h6" stroke="#52c5c6" stroke-width="2" stroke-linecap="round" />
-            <circle cx="10" cy="8" r="2.5" fill="url(#ic-g-mint)" />
-            <circle cx="14" cy="16" r="2.5" fill="url(#ic-g-aqua)" />
-        </g>
-
-        <g id="ic-sliders" stroke="none">
-            <rect x="1" y="5" width="22" height="4" rx="2" fill="url(#ic-g-slate)" />
-            <rect x="1" y="15" width="22" height="4" rx="2" fill="url(#ic-g-slate)" />
-            <circle cx="8" cy="7" r="4.3" fill="url(#ic-g-aqua)" stroke="#0369a1" stroke-width=".7" />
-            <circle cx="16" cy="17" r="4.3" fill="url(#ic-g-amber)" stroke="#b45309" stroke-width=".7" />
-        </g>
-
-        <g id="ic-stack" stroke="none">
-            <path fill="url(#ic-g-mint)" d="m1 7 11-5 11 5-11 5z" />
-            <path fill="url(#ic-g-emerald)" d="m1 12 3-1.5 8 3.6 8-3.6 3 1.5-11 5z" />
-            <path fill="url(#ic-g-teal)" d="m1 17 3-1.5 8 3.6 8-3.6 3 1.5-11 5z" />
-        </g>
-
-        <g id="ic-gauge" stroke="none">
-            <path fill="url(#ic-g-amber)" d="M1.5 19a11 11 0 1 1 21 0h-4.4a7 7 0 1 0-12.2 0z" />
-            <path fill="url(#ic-g-coral)" d="M10 14 19 7l-5 10a2.5 2.5 0 1 1-4-3" />
-        </g>
-
-        <g id="ic-compare" fill="none" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-            <path stroke="url(#ic-g-coral)" d="M4 3v18M4 8h11l-3.5-3.5" />
-            <path stroke="url(#ic-g-peach)" d="M20 3v18M20 16H9l3.5 3.5" />
-        </g>
-
-        <g id="ic-flask" stroke="none">
-            <path fill="url(#ic-g-wing)" opacity=".38" d="M8.5 3h7v2h-1.2v4.6l5.4 9.1A2 2 0 0 1 18 21.7H6a2 2 0 0 1-1.7-3l5.4-9.1V5H8.5z" />
-            <path fill="url(#ic-g-lime)" d="M7.8 14h8.4l2.9 4.9A1.5 1.5 0 0 1 17.8 21H6.2a1.5 1.5 0 0 1-1.3-2.1z" />
-            <rect x="7.5" y="2.2" width="9" height="2.4" rx="1.2" fill="url(#ic-g-pink)" />
-            <circle cx="10.5" cy="17.2" r="1.2" fill="#f7fee7" opacity=".9" />
-            <circle cx="14" cy="18.6" r=".9" fill="#f7fee7" opacity=".8" />
-        </g>
-
-        <path id="ic-play" fill="currentColor" stroke="none" d="M6 4v16l13-8z" />
-
-        <g id="ic-clock" fill="none">
-            <circle cx="12" cy="12" r="11" stroke="none" fill="url(#ic-g-clock)" />
-            <path d="M12 6v6l4 2" stroke="#19212b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
-        </g>
-
-        <g id="ic-fail" fill="none">
-            <circle cx="12" cy="12" r="11" stroke="none" fill="url(#ic-g-fail)" />
-            <path d="M8.5 8.5l7 7m0-7-7 7" stroke="#19212b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
-        </g>
-
-        <g id="ic-steps" stroke="none">
-            <rect x="1" y="2" width="12" height="5" rx="2" fill="url(#ic-g-aqua)" />
-            <rect x="6" y="9.5" width="12" height="5" rx="2" fill="url(#ic-g-blue)" />
-            <rect x="11" y="17" width="12" height="5" rx="2" fill="url(#ic-g-iris)" />
-        </g>
-        <g id="ic-check" fill="none">
-            <circle cx="12" cy="12" r="11" stroke="none" fill="url(#ic-g-check)" />
-            <path d="m7 12 3.5 3.5L17 9" stroke="#19212b" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" />
-        </g>
+        @* Controls that inherit the button foreground unless a color is specified *@
+        <g id="ic-close"><path d="M6 6l12 12M18 6 6 18" /></g>
+        <g id="ic-remove" color="#ff737b" stroke="currentColor"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" /></g>
+        <g id="ic-edit" color="#8dbaff" stroke="currentColor"><path d="M4 15 16 3l5 5-12 12-6 1z M13 6l5 5" /></g>
+        <g id="ic-search"><path d="M3 10a7 7 0 1 0 14 0 7 7 0 1 0-14 0M15 15l6 6" /></g>
+        <g id="ic-panel"><path d="M3 4h18v16H3zM9 4v16" /></g>
+        <g id="ic-chat"><path d="M21 12a9 9 0 0 1-13 8l-5 1 1-5a9 9 0 1 1 17-4z" /></g>
+        <g id="ic-more"><path d="M5 12h.1M12 12h.1M19 12h.1" stroke-width="3.5" /></g>
+        <g id="ic-menu"><path d="M3 6h18M3 12h18M3 18h18" /></g>
+        <g id="ic-plus"><path d="M4 12h16M12 4v16" /></g>
+        <g id="ic-minus"><path d="M4 12h16" /></g>
+        <g id="ic-up"><path d="M6 15l6-6 6 6" /></g>
+        <g id="ic-down"><path d="M6 9l6 6 6-6" /></g>
+        <g id="ic-left"><path d="M15 5l-7 7 7 7" /></g>
+        <g id="ic-right"><path d="M9 5l7 7-7 7" /></g>
+        <g id="ic-back"><path d="M20 12H4m7-7-7 7 7 7" /></g>
+        <g id="ic-next"><path d="M4 12h16m-7-7 7 7-7 7" /></g>
+        <g id="ic-arrow-up"><path d="M12 20V4m-7 7 7-7 7 7" /></g>
+        <g id="ic-arrow-down"><path d="M12 4v16m-7-7 7 7 7-7" /></g>
+        <g id="ic-export"><path d="M12 3v12m-5-5 5 5 5-5M4 15v6h16v-6" /></g>
+        <g id="ic-external"><path d="M18 14v7H3V6h7M14 3h7v7M21 3 10 14" /></g>
+        <g id="ic-refresh"><path d="M3 4v6h6M3 10a9 9 0 1 1 1 7" /></g>
+        <g id="ic-expand"><path d="M4 10V4h6M14 20h6v-6M4 4l6 6m4 4 6 6" /></g>
+        <g id="ic-compact"><path d="M10 4v6H4M14 20v-6h6M4 4l6 6m4 4 6 6" /></g>
+        <g id="ic-fit"><path d="M8 4H4v5m12-5h4v5M4 15v5h4m12-5v5h-4M7 12h10" /></g>
+        <g id="ic-wrap"><path d="M3 6h18M3 12h15a3 3 0 1 1 0 6h-4m3-3-3 3 3 3M3 18h6" /></g>
+        <g id="ic-timer"><path d="M10 2h4M12 2v4m6 2 2-2m-8 8 3-4M4 14a8 8 0 1 0 16 0 8 8 0 1 0-16 0" /></g>
+        <g id="ic-linear"><path d="M3 6v12M9 6v12M15 6v12M21 6v12" /></g>
+        <g id="ic-bursts"><path d="M2 6v12M5 6v12M8 6v12M16 6v12M19 6v12M22 6v12" /></g>
+        <g id="ic-home"><path d="M2 11l10-9 10 9M5 9v12h14V9M10 21v-7h4v7" /></g>
+        <g id="ic-focus"><path d="M12 2v5m0 10v5M2 12h5m10 0h5M4 12a8 8 0 1 0 16 0 8 8 0 1 0-16 0" /></g>
+        <g id="ic-info"><circle cx="12" cy="12" r="9.5" /><path d="M12 11v6m0-10v.25" /></g>
+        <g id="ic-play"><path fill="currentColor" d="M6 4v16l13-8z" /></g>
+        <g id="ic-pause"><path fill="currentColor" d="M6 5h3v14H6zM15 5h3v14h-3z" /></g>
+        <g id="ic-stop"><path fill="currentColor" d="M5 5h14v14H5z" /></g>
     </defs>
 </svg>

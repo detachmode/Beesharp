@@ -48,7 +48,7 @@ try {
         const amounts = table.locator('tbody tr').first().getByRole('link');
         assert.equal(await amounts.count(), 2);
         assert.equal(new URL(await amounts.first().getAttribute('href'), base).searchParams.get('bee'), String(bee));
-        await panel.getByRole('button', { name: '← Original B' + bee, exact: true }).click();
+        await panel.getByRole('button', { name: 'Original B' + bee, exact: true }).click();
         await page.waitForURL(url => url.searchParams.get('bee') === String(bee) && !url.searchParams.has('branch'));
         await buttons.first().waitFor();
         assert.equal(await table.count(), 0);

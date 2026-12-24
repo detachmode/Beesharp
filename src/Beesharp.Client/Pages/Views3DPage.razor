@@ -290,13 +290,13 @@
                 <text x="32" y="20">TOP</text><text x="18" y="42">F</text><text x="46" y="42">S</text>
             </svg>
             <div class="v3d-nav" role="group" aria-label="Camera controls">
-                <button data-nav="home" title="Reset camera (Home)" aria-label="Reset camera">⌂</button>
-                <button data-nav="in" title="Zoom in" aria-label="Zoom in">+</button>
-                <button data-nav="out" title="Zoom out" aria-label="Zoom out">−</button>
-                <button data-nav="focus" disabled="@(!selectedKey.HasValue)" title="Focus selection (F)" aria-label="Focus selection">◎</button>
+                <button data-nav="home" title="Reset camera (Home)" aria-label="Reset camera"><AppIcon Name="home" /></button>
+                <button data-nav="in" title="Zoom in" aria-label="Zoom in"><AppIcon Name="plus" Size="15" /></button>
+                <button data-nav="out" title="Zoom out" aria-label="Zoom out"><AppIcon Name="minus" Size="15" /></button>
+                <button data-nav="focus" disabled="@(!selectedKey.HasValue)" title="Focus selection (F)" aria-label="Focus selection"><AppIcon Name="focus" /></button>
             </div>
             <div class="v3d-play" hidden>
-                <button data-nav="play" aria-label="Replay timeline">▶</button>
+                <button data-nav="play" aria-label="Replay timeline"><AppIcon Name="play" Class="replay-start" /><AppIcon Name="pause" Class="replay-pause" /></button>
                 <label>From <input type="range" min="0" step="1" aria-label="Start of time range" /></label>
                 <label>To <input type="range" min="0" step="1" aria-label="End of time range" /></label>
                 <output></output>
@@ -714,7 +714,7 @@
                     @if (selectedKey is { } key)
                     {
                         <button class="chip" @onclick="() => ToggleIsolatedLaneAsync(key.LaneIndex)">@(isolatedLane == key.LaneIndex ? "Show all" : "Isolate")</button>
-                        <button class="chip" aria-label="Clear selection" @onclick="() => selectedKey = null">✕</button>
+                        <button class="chip" aria-label="Clear selection" @onclick="() => selectedKey = null"><AppIcon Name="close" Size="15" /></button>
                     }
                 </div>
                 @if (activeKind == Views3DKind.Bottlenecks && selectedKey is { } pos && pos.BucketIndex < windows.Length)
@@ -729,7 +729,7 @@
                     </div>
                     <p class="v3d-desc">@w.Completed completed · @w.Slow slow · @w.Failed failed</p>
                     <div class="v3d-actions">
-                        <button class="chip" @onclick="() => Calls.Show(CallsFilter.None.WithEntry(loadEntry).WithTimeWindow(w.From, w.To))">Calls in window →</button>
+                        <button class="chip" @onclick="() => Calls.Show(CallsFilter.None.WithEntry(loadEntry).WithTimeWindow(w.From, w.To))">Calls in window <AppIcon Name="next" Size="14" /></button>
                     </div>
                 }
                 else if (activeKind == Views3DKind.Regressions && selectedKey is { } rc &&
@@ -745,7 +745,7 @@
                         }
                     </div>
                     <div class="v3d-actions">
-                        <button class="chip" disabled="@(Sim.IsRunning || loadingStoredRun)" @onclick="() => OpenComparedEndpointAsync(run.RunId, change.TooltipTitle)">Open calls →</button>
+                        <button class="chip" disabled="@(Sim.IsRunning || loadingStoredRun)" @onclick="() => OpenComparedEndpointAsync(run.RunId, change.TooltipTitle)">Open calls <AppIcon Name="next" Size="14" /></button>
                     </div>
                 }
                 else if (activeKind == Views3DKind.Terrain && selectedTerrainCell is { } tc)
@@ -784,13 +784,13 @@
                         <div class="v3d-err-box">@tc.SampleError</div>
                     }
                     <div class="v3d-actions">
-                        <a class="chip" href="@ScenarioLink.Href(tc.Entry, scnFilter)">Open /scenario/@(tc.Entry + 1) →</a>
+                        <a class="chip" href="@ScenarioLink.Href(tc.Entry, scnFilter)">Open /scenario/@(tc.Entry + 1) <AppIcon Name="next" Size="14" /></a>
                         @if (tc.SampleBeeSequence is { } seq)
                         {
                             <button type="button" class="chip" @onclick="() => OpenBeeDrawer(tc.Entry, seq)">Bee B@(seq + 1)</button>
                         }
-                        <button class="chip" @onclick="() => Calls.Show(CallsFilter.None.WithEntry(tc.Entry).WithTimeWindow(tc.FromSec, tc.ToSec))">Calls in window →</button>
-                        <button type="button" class="chip" @onclick="() => OpenTerrainLogs(tc)">View Logs →</button>
+                        <button class="chip" @onclick="() => Calls.Show(CallsFilter.None.WithEntry(tc.Entry).WithTimeWindow(tc.FromSec, tc.ToSec))">Calls in window <AppIcon Name="next" Size="14" /></button>
+                        <button type="button" class="chip" @onclick="() => OpenTerrainLogs(tc)">View Logs <AppIcon Name="next" Size="14" /></button>
                     </div>
                 }
                 else if (activeKind == Views3DKind.Surface && selectedSurfaceCell is { } sc)
@@ -831,14 +831,14 @@
                             var sf = sc.FailedCount > 0 ? new ScenarioFilter(DetailFilter.Failed)
                                 : sc.SlowCount > 0 ? new ScenarioFilter(DetailFilter.Slow)
                                 : ScenarioFilter.Default;
-                            <a class="chip" href="@ScenarioLink.Href(entry, sf)">Open /scenario/@(entry + 1) →</a>
+                            <a class="chip" href="@ScenarioLink.Href(entry, sf)">Open /scenario/@(entry + 1) <AppIcon Name="next" Size="14" /></a>
                         }
                         @if (sc.SampleBeeSequence is { } seq && targetEntry is { } bEntry)
                         {
                             <button type="button" class="chip" @onclick="() => OpenBeeDrawer(bEntry, seq)">Bee B@(seq + 1)</button>
                         }
-                        <button type="button" class="chip" @onclick="() => OpenSurfaceLogs(sc)">View Logs →</button>
-                        <button type="button" class="chip" @onclick="() => OpenSurfaceCalls(sc)">Calls in window →</button>
+                        <button type="button" class="chip" @onclick="() => OpenSurfaceLogs(sc)">View Logs <AppIcon Name="next" Size="14" /></button>
+                        <button type="button" class="chip" @onclick="() => OpenSurfaceCalls(sc)">Calls in window <AppIcon Name="next" Size="14" /></button>
                     </div>
                 }
                 else if (activeKind == Views3DKind.RunHistory && selectedHistoryCell is { } hc && historyScene is not null && hc.LaneIndex < historyScene.Lanes.Count)
@@ -889,12 +889,12 @@
                     <div class="v3d-actions">
                         @if (lane.IsCurrent)
                         {
-                            <a class="chip" href="@ScenarioLink.Href(hc.Entry, BuildHistoryScenarioFilter(hc))">Open /scenario/@(hc.Entry + 1) →</a>
+                            <a class="chip" href="@ScenarioLink.Href(hc.Entry, BuildHistoryScenarioFilter(hc))">Open /scenario/@(hc.Entry + 1) <AppIcon Name="next" Size="14" /></a>
                             @if (hc.BeeSequence is { } bseq)
                             {
                                 <button type="button" class="chip" @onclick="() => OpenBeeDrawer(hc.Entry, bseq)">Bee B@(bseq + 1)</button>
                             }
-                            <button type="button" class="chip" @onclick="() => OpenHistoryLogs(hc)">View Logs →</button>
+                            <button type="button" class="chip" @onclick="() => OpenHistoryLogs(hc)">View Logs <AppIcon Name="next" Size="14" /></button>
                         }
                         else if (!DataMode.IsFakeMode && !string.IsNullOrEmpty(lane.RunId))
                         {
@@ -903,7 +903,8 @@
                                     disabled="@(Sim.IsRunning || loadingStoredRun)"
                                     title="@(Sim.IsRunning ? "Stop the active run before loading a stored run" : $"Load run {lane.RunId} and open /scenario/{hc.Entry + 1}")"
                                     @onclick="() => LoadAndOpenStoredRunAsync(lane, hc)">
-                                @(loadingStoredRun ? "Loading…" : $"Load run & open /scenario/{hc.Entry + 1} →")
+                                @(loadingStoredRun ? "Loading…" : $"Load run & open /scenario/{hc.Entry + 1}")
+                                @if (!loadingStoredRun) { <AppIcon Name="next" Size="14" /> }
                             </button>
                         }
                         else
@@ -947,11 +948,11 @@
                         }
                     }
                     <div class="v3d-actions">
-                        <button class="chip" @onclick="() => Calls.Show(CallsFilter.None.WithEntry(errorScenarioFilter).WithTimeWindow(ec.FromSec, ec.ToSec))">Calls in window →</button>
-                        <a class="chip" href="@errorLogsFilter.Href()" @onclick="() => Logs.Last = errorLogsFilter">View Error Logs →</a>
+                        <button class="chip" @onclick="() => Calls.Show(CallsFilter.None.WithEntry(errorScenarioFilter).WithTimeWindow(ec.FromSec, ec.ToSec))">Calls in window <AppIcon Name="next" Size="14" /></button>
+                        <a class="chip" href="@errorLogsFilter.Href()" @onclick="() => Logs.Last = errorLogsFilter">View Error Logs <AppIcon Name="next" Size="14" /></a>
                         @if (targetEntry is { } entry)
                         {
-                            <a class="chip" href="@ScenarioLink.Href(entry, BuildErrorScenarioFilter(snap, entry, ec))">Open /scenario/@(entry + 1) →</a>
+                            <a class="chip" href="@ScenarioLink.Href(entry, BuildErrorScenarioFilter(snap, entry, ec))">Open /scenario/@(entry + 1) <AppIcon Name="next" Size="14" /></a>
                         }
                         @if (ec.SampleBeeSequence is { } seq && ec.SampleEntry is { } bEntry)
                         {
@@ -998,8 +999,8 @@
                         <div class="v3d-err-box">@swc.SampleError</div>
                     }
                     <div class="v3d-actions">
-                        <a class="chip" href="@ScenarioLink.Href(swc.Entry, BuildSwarmScenarioFilter(snap, swc))">Open /scenario/@(swc.Entry + 1) →</a>
-                        <a class="chip" href="@swLogsFilter.Href()" @onclick="() => Logs.Last = swLogsFilter">View Step Logs →</a>
+                        <a class="chip" href="@ScenarioLink.Href(swc.Entry, BuildSwarmScenarioFilter(snap, swc))">Open /scenario/@(swc.Entry + 1) <AppIcon Name="next" Size="14" /></a>
+                        <a class="chip" href="@swLogsFilter.Href()" @onclick="() => Logs.Last = swLogsFilter">View Step Logs <AppIcon Name="next" Size="14" /></a>
                         @if (swc.SampleBeeSequence is { } seq)
                         {
                             <button type="button" class="chip" @onclick="() => OpenBeeDrawer(swc.Entry, seq)">Bee B@(seq + 1)</button>
@@ -1038,8 +1039,8 @@
                         <div class="v3d-err-box">@cmc.SampleError</div>
                     }
                     <div class="v3d-actions">
-                        <button type="button" class="chip" @onclick="() => OpenCallsMatrixCalls(cmc)">Open calls →</button>
-                        <a class="chip" href="@ScenarioLink.Href(cmc.Entry, BuildCallsMatrixScenarioFilter(cmc))">Open scenario →</a>
+                        <button type="button" class="chip" @onclick="() => OpenCallsMatrixCalls(cmc)">Open calls <AppIcon Name="next" Size="14" /></button>
+                        <a class="chip" href="@ScenarioLink.Href(cmc.Entry, BuildCallsMatrixScenarioFilter(cmc))">Open scenario <AppIcon Name="next" Size="14" /></a>
                         @if (cmc.SampleBeeSequence is { } seq)
                         {
                             <button type="button" class="chip" @onclick="() => OpenBeeDrawer(cmc.Entry, seq)">Bee B@(seq + 1)</button>

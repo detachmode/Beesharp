@@ -10,23 +10,7 @@
         aria-label="@Label"
         title="@Label"
         @onclick="CopyAsync">
-    @if (copied)
-    {
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <polyline points="20 6 9 17 4 12" />
-        </svg>
-    }
-    else if (failed)
-    {
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-    }
-    else
-    {
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
-            <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
-        </svg>
-    }
+    <AppIcon Name="@(copied ? "check" : failed ? "fail" : "copy")" Size="15" />
     @if (Caption is not null) { <span class="copy-caption">@Caption</span> }
 </button>
 

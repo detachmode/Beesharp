@@ -31,7 +31,7 @@
     </span>
     @if (values is not null)
     {
-        <span class="env-resolved" title="Resolved with environment “@env!.Name”"><span class="arrow" aria-hidden="true">→</span>@Resolved(parts, values)</span>
+        <span class="env-resolved" title="Resolved with environment “@env!.Name”"><span class="arrow" aria-hidden="true"><AppIcon Name="next" Size="15" /></span>@Resolved(parts, values)</span>
     }
     @if (unknown.Count > 0)
     {

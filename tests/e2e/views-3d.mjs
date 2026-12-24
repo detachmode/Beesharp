@@ -84,7 +84,7 @@ try {
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
   await page.locator('.v3d-card:first-child .v3d-lane-btn').click();
   const endpoint = await page.locator('.v3d-selection .v3d-sel-title').innerText();
-  await page.getByRole('button',{name:'Open calls →'}).click();
+  await page.getByRole('button',{name:'Open calls'}).click();
   await page.locator('.cl-head-title h1').filter({hasText:endpoint}).waitFor();
   assert.equal(new URL(page.url()).searchParams.get('endpoint'),endpoint);
   assert.deepEqual(errors,[]);

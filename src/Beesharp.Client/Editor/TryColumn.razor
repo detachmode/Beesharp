@@ -13,7 +13,7 @@
         }
         else if (Live is not null || Program is not null)
         {
-            <button type="button" class="btn ghost small" @onclick="OnRun" disabled="@(!CanTry || Busy)">▶ Again</button>
+            <button type="button" class="btn ghost small" @onclick="OnRun" disabled="@(!CanTry || Busy)"><AppIcon Name="play" Size="14" /> Again</button>
         }
     </div>
 
@@ -43,7 +43,7 @@
 
     @if (Testing && Live is null && Program is null)
     {
-        <p class="muted ed-hint"><HexBadge Kind="spin" Size="16" StrokeWidth="9.5" /> Running @ProgramName…</p>
+        <p class="muted ed-hint"><AppIcon Name="active" /> Running @ProgramName…</p>
     }
     else if (Live is { } lt)
     {
@@ -51,7 +51,7 @@
         var calls = BuildCalls(lt);
         var stepsDecl = hasSteps ? new ScenarioSteps(lt.Steps!.Select(st => st.Name).ToArray()) : ScenarioSteps.None;
         <div class="ed-result @(lt.Running ? "run" : lt.Success ? "ok" : "bad")" role="status">
-            @if (lt.Running) { <span class="ed-state run"><HexBadge Kind="spin" Size="16" StrokeWidth="9.5" />Running</span> }
+            @if (lt.Running) { <span class="ed-state run"><AppIcon Name="active" />Running</span> }
             else if (lt.Success) { <span class="ed-state good">Passed</span> }
             else { <span class="ed-state bad">Failed</span> }
             <span class="muted">· @Format.Ms(lt.DurationMs)</span>
@@ -142,7 +142,7 @@
         <p class="muted ed-hint">@Hint</p>
         @if (CanTry)
         {
-            <button type="button" class="btn secondary small ed-hint-btn" @onclick="OnRun" disabled="@Busy">▶ Try</button>
+            <button type="button" class="btn secondary small ed-hint-btn" @onclick="OnRun" disabled="@Busy"><AppIcon Name="play" Size="14" /> Try</button>
         }
     }
 </aside>

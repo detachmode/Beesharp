@@ -14,7 +14,7 @@ try {
       <div class="dock-panel">
         <canvas class="dock-overview"></canvas><canvas class="dock-plot"></canvas>
         <canvas class="dock-track" tabindex="0"></canvas>
-        <button class="dock-open"></button><button class="dock-back">Back</button>
+        <button class="dock-open"><span>Inspect</span></button><button class="dock-back">Back</button>
         <span class="dock-name"></span><span class="dock-stat"></span><span class="dock-time"></span>
         <span class="dock-duration"></span><span class="dock-counts"></span>
       </div></div>`);

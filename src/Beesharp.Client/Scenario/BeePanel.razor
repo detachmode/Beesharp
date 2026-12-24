@@ -126,7 +126,7 @@
             <div class="bp-top">
                 <b class="bp-title">
                     <BeeChip Sequence="ra.Sequence" State="BeeState.Running" />
-                    <span class="bp-state run">Active</span>
+                    <span class="bp-state run"><AppIcon Name="active" />Active</span>
                 </b>
                 @Nav
             </div>
@@ -206,7 +206,7 @@
     /// <summary>There is a bee above / below the selected one in the bee list (‹ and ›).</summary>
     [Parameter] public bool CanPrev { get; set; }
     [Parameter] public bool CanNext { get; set; }
-    /// <summary>‹ (-1) or › (+1) was clicked.</summary>
+    /// <summary><AppIcon Name="left" Size="14" /> (-1) or › (+1) was clicked.</summary>
     [Parameter] public EventCallback<int> OnStep { get; set; }
     /// <summary>"failed at Step" was clicked: filter the list by that step.</summary>
     [Parameter] public EventCallback<int> OnStepFilter { get; set; }
@@ -275,15 +275,15 @@
     private RenderFragment Nav => @<div class="bp-btns">
         @if (ShowNav)
         {
-            <button type="button" class="icon-btn" @onclick="() => OnStep.InvokeAsync(-1)" disabled="@(!CanPrev)" aria-label="Previous bee in the list" title="Previous bee in the list">‹</button>
-            <button type="button" class="icon-btn" @onclick="() => OnStep.InvokeAsync(1)" disabled="@(!CanNext)" aria-label="Next bee in the list" title="Next bee in the list">›</button>
+            <button type="button" class="icon-btn" @onclick="() => OnStep.InvokeAsync(-1)" disabled="@(!CanPrev)" aria-label="Previous bee in the list" title="Previous bee in the list"><AppIcon Name="left" Size="15" /></button>
+            <button type="button" class="icon-btn" @onclick="() => OnStep.InvokeAsync(1)" disabled="@(!CanNext)" aria-label="Next bee in the list" title="Next bee in the list"><AppIcon Name="right" Size="15" /></button>
         }
         @if (ShowMore && (!Selection || OpenLogs is not null))
         {
             var open = Bee?.Sequence ?? Running?.Sequence;
             <div class="dd">
                 <button type="button" class="icon-btn" aria-haspopup="menu" aria-expanded="@Aria.Bool(beeMenuOpen)"
-                        @onclick="() => beeMenuOpen = !beeMenuOpen" aria-label="More bee actions" title="More actions">⋯</button>
+                        @onclick="() => beeMenuOpen = !beeMenuOpen" aria-label="More bee actions" title="More actions"><AppIcon Name="more" Size="15" /></button>
                 @if (beeMenuOpen)
                 {
                     <div class="dd-backdrop" @onclick="() => beeMenuOpen = false"></div>

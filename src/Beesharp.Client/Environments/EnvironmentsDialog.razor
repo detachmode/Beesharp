@@ -15,15 +15,15 @@
                 <span class="muted env-sub">Fill <code>{{Key}}</code> in scenario values</span>
                 <span class="spacer"></span>
                 @if (current is not null && Dirty(current)) { <span class="unsaved" role="status"><i></i>Unsaved changes</span> }
-                else if (savedNote) { <span class="saved" role="status">Saved ✓</span> }
-                <button class="icon-btn" @onclick="TryClose" aria-label="Close">✕</button>
+                else if (savedNote) { <span class="saved" role="status">Saved <AppIcon Name="check" Size="14" /></span> }
+                <button class="icon-btn" @onclick="TryClose" aria-label="Close"><AppIcon Name="close" Size="15" /></button>
             </div>
         }
         else if ((current is not null && Dirty(current)) || savedNote)
         {
             <div class="env-inline-status">
                 @if (current is not null && Dirty(current)) { <span class="unsaved" role="status"><i></i>Unsaved changes</span> }
-                else if (savedNote) { <span class="saved" role="status">Saved ✓</span> }
+                else if (savedNote) { <span class="saved" role="status">Saved <AppIcon Name="check" Size="14" /></span> }
             </div>
         }
 
@@ -56,7 +56,7 @@
                         </button>
                     }
                 </div>
-                <button type="button" class="btn ghost small add-env" @onclick="AddEnvironment">+ Add environment</button>
+                <button type="button" class="btn ghost small add-env" @onclick="AddEnvironment"><AppIcon Name="plus" Size="14" /> Add environment</button>
             </nav>
 
             <section class="env-edit" aria-label="Selected environment">
@@ -104,11 +104,11 @@
                                                 @onclick="() => { if (!shown.Remove(row)) shown.Add(row); }">@(masked ? "Show" : "Hide")</button>
                                     }
                                 </div>
-                                <button type="button" class="icon-btn danger" title="Remove" aria-label="Remove @row.Key" @onclick="() => { current.Env.Variables.Remove(row); savedNote = false; }">✕</button>
+                                <button type="button" class="icon-btn danger" title="Remove" aria-label="Remove @row.Key" @onclick="() => { current.Env.Variables.Remove(row); savedNote = false; }"><AppIcon Name="remove" Size="15" /></button>
                             </div>
                         }
                     </div>
-                    <button type="button" class="btn ghost small add-row" @onclick="AddRow">+ Add key</button>
+                    <button type="button" class="btn ghost small add-row" @onclick="AddRow"><AppIcon Name="plus" Size="14" /> Add key</button>
 
                     @foreach (var err in errors) { <small class="field-error" role="alert">@err</small> }
 

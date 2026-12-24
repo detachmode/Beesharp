@@ -11,7 +11,7 @@
         <div class="dd-filter">
             <input type="text" class="dd-filter-input" placeholder="@FilterPlaceholder" aria-label="@FilterPlaceholder" autocomplete="off" spellcheck="false"
                    value="@Filter" @oninput="e => FilterChanged.InvokeAsync(e.Value?.ToString() ?? string.Empty)" />
-            @if (Filter.Length > 0) { <button type="button" class="dd-filter-x" aria-label="Clear filter" @onclick="() => FilterChanged.InvokeAsync(string.Empty)">✕</button> }
+            @if (Filter.Length > 0) { <button type="button" class="dd-filter-x" aria-label="Clear filter" @onclick="() => FilterChanged.InvokeAsync(string.Empty)"><AppIcon Name="close" Size="15" /></button> }
         </div>
     }
     <div class="dd-scroll">@ChildContent</div>

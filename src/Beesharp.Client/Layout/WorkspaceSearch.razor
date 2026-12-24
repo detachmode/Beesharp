@@ -11,20 +11,20 @@
 
 <div class="workspace-search @(open ? "open" : "")" @onkeydown="KeyDown" @onkeydown:stopPropagation>
     <button class="icon-btn search-toggle @(Applied.Length > 0 ? "filtered" : "")" type="button" aria-label="Search workspace"
-            aria-expanded="@Aria.Bool(open)" @onclick="Show">@Magnifier</button>
+            aria-expanded="@Aria.Bool(open)" @onclick="Show"><AppIcon Name="search" /></button>
     @if (open)
     {
         <div class="dd-backdrop" @onclick="Close"></div>
     }
     <form class="search-field" role="search" @onsubmit="Submit" @onsubmit:preventDefault>
-        @Magnifier
+        <AppIcon Name="search" />
         <input type="text" role="combobox" aria-label="Search workspace" aria-expanded="@Aria.Bool(open)"
                aria-controls="workspace-results" aria-autocomplete="list" aria-activedescendant="@(open && items.Count > 0 ? $"hit-{active}" : null)"
                @ref="input" placeholder="@Placeholder" autocomplete="off" spellcheck="false"
                value="@(open ? text : Applied)" @onfocus="Show" @onclick="Show" @oninput="Input" />
         @if (Applied.Length > 0 || (open && text.Length > 0))
         {
-            <button type="button" aria-label="Clear search" @onclick="Clear">×</button>
+            <button type="button" aria-label="Clear search" @onclick="Clear"><AppIcon Name="close" Size="15" /></button>
         }
         @if (open)
         {
@@ -49,7 +49,6 @@
 </div>
 
 @code {
-    private RenderFragment Magnifier => @<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg>;
     private sealed record Result(string Title, string Detail, string? Url, string? LoadRun = null);
     private static readonly (string Name, string Path)[] Pages =
     [

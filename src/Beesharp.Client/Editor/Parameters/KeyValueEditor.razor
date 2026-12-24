@@ -12,7 +12,7 @@
             <input placeholder="Value" value="@r.Value" disabled="@Disabled" aria-label="Value"
                    @oninput="e => { r.Value = e.Value?.ToString() ?? string.Empty; Sync(); return OnEdited.InvokeAsync(); }" @onchange="OnCommit" />
             <button type="button" class="icon-btn danger" title="Remove" aria-label="Remove" disabled="@Disabled"
-                    @onclick="() => { rows.Remove(r); Sync(); return OnCommit.InvokeAsync(); }">✕</button>
+                    @onclick="() => { rows.Remove(r); Sync(); return OnCommit.InvokeAsync(); }"><AppIcon Name="remove" Size="15" /></button>
         </div>
         @if (Placeholders.HasPlaceholder(r.Value)) { <PlaceholderHint Text="@r.Value" /> }
         </div>
@@ -21,7 +21,7 @@
     {
         <small class="help warn">Duplicate names: the last one wins.</small>
     }
-    <button type="button" class="btn ghost small" disabled="@Disabled" @onclick="() => { rows.Add(new Row()); return OnCommit.InvokeAsync(); }">+ Add</button>
+    <button type="button" class="btn ghost small" disabled="@Disabled" @onclick="() => { rows.Add(new Row()); return OnCommit.InvokeAsync(); }"><AppIcon Name="plus" Size="14" /> Add</button>
 </div>
 
 @code {

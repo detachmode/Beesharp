@@ -45,7 +45,7 @@ else
             <div class="cl-overview-pin">
                 <button type="button" class="cl-overview-nav @(selectedEndpoint is null ? "on" : "")"
                         aria-pressed="@Aria.Bool(selectedEndpoint is null)" @onclick="SelectOverview">
-                    <AppIcon Name="chart" Size="20" />
+                    <AppIcon Name="calls" Size="20" />
                     Endpoint overview
                 </button>
             </div>
@@ -130,7 +130,7 @@ else
                             <span aria-hidden="true">·</span>
                             <span title="Slowest 5% (p95)">p95 <b>@Format.Ms(item.P95Ms)</b></span>
                             <span aria-hidden="true">·</span>
-                            <span title="Max duration">↑ <b>@Format.Ms(item.MaxMs)</b></span>
+                            <span title="Max duration"><AppIcon Name="arrow-up" Size="14" /> <b>@Format.Ms(item.MaxMs)</b></span>
                         </div>
                     </button>
                 }
@@ -157,12 +157,12 @@ else
         {
             var orgLabel = org.Entry >= 0 && org.Entry < labels.Count ? labels[org.Entry] : null;
             <a class="cl-origin" href="@org.ScenarioHref()" @onclick="BackToOriginAsync" @onclick:preventDefault
-               title="Back to B@(org.Bee + 1) where you opened this call">‹ B@(org.Bee + 1)@(orgLabel is null ? "" : " · " + orgLabel)</a>
+               title="Back to B@(org.Bee + 1) where you opened this call"><AppIcon Name="left" Size="14" /> B@(org.Bee + 1)@(orgLabel is null ? "" : " · " + orgLabel)</a>
         }
         @if (Phone.IsPhone && hasRun && detail is null)
         {
             <button type="button" class="endpoint-picker" aria-haspopup="dialog" aria-expanded="@Aria.Bool(pickerOpen)" @onclick="OpenPicker">
-                All endpoints <small>@sortedEndpoints.Count</small> <span aria-hidden="true">⌄</span>
+                All endpoints <small>@sortedEndpoints.Count</small> <span aria-hidden="true"><AppIcon Name="down" Size="14" /></span>
             </button>
         }
         @if (!hasRun)
@@ -216,11 +216,11 @@ else
                     @if (Phone.IsPhone)
                     {
                         <button type="button" class="cl-overview-back" aria-label="Back to endpoint overview" @onclick="SelectOverview">
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7"/></svg>
+                            <AppIcon Name="back" />
                             Overview
                         </button>
                         <h1><button type="button" class="endpoint-picker" aria-haspopup="dialog" aria-expanded="@Aria.Bool(pickerOpen)" @onclick="OpenPicker">
-                            @sum.Endpoint <span aria-hidden="true">⌄</span>
+                            @sum.Endpoint <span aria-hidden="true"><AppIcon Name="down" Size="14" /></span>
                         </button></h1>
                     }
                     else
@@ -288,20 +288,20 @@ else
 
                     @if (filter.Entry is { } fe && fe >= 0 && fe < labels.Count)
                     {
-                        <button type="button" class="chip scn-x" @onclick="() => ApplyFilter(filter.WithEntry(null))">@labels[fe] <i aria-hidden="true">✕</i></button>
+                        <button type="button" class="chip scn-x" @onclick="() => ApplyFilter(filter.WithEntry(null))">@labels[fe] <i aria-hidden="true"><AppIcon Name="close" Size="15" /></i></button>
                     }
                     @if (filter.Outcome != BeeShow.All)
                     {
-                        <button type="button" class="chip scn-x" @onclick="() => ApplyFilter(filter.WithOutcome(BeeShow.All))">@(filter.Outcome == BeeShow.Failed ? "Failed only" : "Slow only") <i aria-hidden="true">✕</i></button>
+                        <button type="button" class="chip scn-x" @onclick="() => ApplyFilter(filter.WithOutcome(BeeShow.All))">@(filter.Outcome == BeeShow.Failed ? "Failed only" : "Slow only") <i aria-hidden="true"><AppIcon Name="close" Size="15" /></i></button>
                     }
                     @if (filter.MinMs is not null || filter.MaxMs is not null)
                     {
                         var label = filter.MinMs is { } lo && filter.MaxMs is { } hi ? $"{Format.Ms(lo)}–{Format.Ms(hi)}" : $"≥ {Format.Ms(filter.MinMs ?? 0)}";
-                        <button type="button" class="chip scn-x" @onclick="ClearDurationFilter">@label <i aria-hidden="true">✕</i></button>
+                        <button type="button" class="chip scn-x" @onclick="ClearDurationFilter">@label <i aria-hidden="true"><AppIcon Name="close" Size="15" /></i></button>
                     }
                     @if (filter.FromSec is not null || filter.ToSec is not null)
                     {
-                        <button type="button" class="chip scn-x" @onclick="() => ApplyFilter(filter.WithTimeWindow(null, null))">@Format.Time(filter.FromSec ?? 0)–@Format.Time(filter.ToSec ?? detail.RunElapsedSeconds) <i aria-hidden="true">✕</i></button>
+                        <button type="button" class="chip scn-x" @onclick="() => ApplyFilter(filter.WithTimeWindow(null, null))">@Format.Time(filter.FromSec ?? 0)–@Format.Time(filter.ToSec ?? detail.RunElapsedSeconds) <i aria-hidden="true"><AppIcon Name="close" Size="15" /></i></button>
                     }
                     @if (!filter.IsDefaultDetailFilter)
                     {

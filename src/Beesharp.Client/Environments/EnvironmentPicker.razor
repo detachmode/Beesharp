@@ -9,7 +9,7 @@
             title="Environment: fills the {{Key}} placeholders when a run starts" @onclick="Toggle">
         <span class="env-label">Environment</span>
         <span class="env-name">@(Envs.ActiveName ?? "No environment")</span>
-        <span class="caret" aria-hidden="true">▾</span>
+        <span class="caret" aria-hidden="true"><AppIcon Name="down" Size="13" /></span>
     </button>
     @if (open)
     {
@@ -19,7 +19,7 @@
                 @if (filter.Length == 0)
                 {
                     <button type="button" role="menuitemradio" aria-checked="@Aria.Bool(Envs.ActiveName is null)" class="dd-item @(Envs.ActiveName is null ? "on" : "")" @onclick="() => Pick(null)">
-                        <span class="dd-check" aria-hidden="true">@(Envs.ActiveName is null ? "✓" : "")</span><span class="dd-text">No environment</span>
+                        <span class="dd-check" aria-hidden="true">@if (Envs.ActiveName is null) { <AppIcon Name="selected" Size="14" /> }</span><span class="dd-text">No environment</span>
                     </button>
                 }
                 @if (shown.Count == 0)
@@ -31,7 +31,7 @@
                     var name = e.Name;
                     var on = name == Envs.ActiveName;
                     <button type="button" role="menuitemradio" aria-checked="@Aria.Bool(on)" class="dd-item @(on ? "on" : "")" title="@name" @onclick="() => Pick(name)">
-                        <span class="dd-check" aria-hidden="true">@(on ? "✓" : "")</span><span class="dd-text">@name</span>
+                        <span class="dd-check" aria-hidden="true">@if (on) { <AppIcon Name="selected" Size="14" /> }</span><span class="dd-text">@name</span>
                     </button>
                 }
             </ChildContent>

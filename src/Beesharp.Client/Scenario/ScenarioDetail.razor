@@ -90,7 +90,7 @@
             <p class="scn-line" title="@settingsLine">
                 @if (dlgActive)
                 {
-                    <button type="button" class="scn-fig run" @onclick="() => { SetShow(BeeShow.All); GoToBees(); }" title="Show the bees in flight first"><HexBadge Kind="spin" Size="18" />@Format.Num(view.InFlight) active</button>
+                    <button type="button" class="scn-fig run" @onclick="() => { SetShow(BeeShow.All); GoToBees(); }" title="Show the bees in flight first"><AppIcon Name="active" />@Format.Num(view.InFlight) active</button>
                     <span class="scn-sep" aria-hidden="true">·</span>
                     <span class="tnum">@Format.Time(s.Elapsed)@(s.Plan.DurationSeconds > 0 ? $" / {Format.Time(s.Plan.DurationSeconds)}" : "")</span>
                 }
@@ -164,16 +164,16 @@
             }
             @if (stepFilter is { } sfc)
             {
-                <button type="button" class="chip scn-x" @onclick="() => ToggleStepFilter(sfc.Step, sfc.InFlight)" title="Show all bees again">@(sfc.InFlight ? "in flight in" : "failed at") @stepsDecl.Name(sfc.Step) <i aria-hidden="true">✕</i></button>
+                <button type="button" class="chip scn-x" @onclick="() => ToggleStepFilter(sfc.Step, sfc.InFlight)" title="Show all bees again">@(sfc.InFlight ? "in flight in" : "failed at") @stepsDecl.Name(sfc.Step) <i aria-hidden="true"><AppIcon Name="close" Size="15" /></i></button>
             }
             @if (win is { } ws && shownTab != PhoneTab.Chart)
             {
-                <button type="button" class="chip scn-x" @onclick="ResetZoom" title="Back to the whole run (live)">@Format.Time(ws.From)@(ws.Follow ? " → now" : $" – {Format.Time(ws.To)}") <i aria-hidden="true">✕</i></button>
+                <button type="button" class="chip scn-x" @onclick="ResetZoom" title="Back to the whole run (live)">@Format.Time(ws.From)@(ws.Follow ? " → now" : $" – {Format.Time(ws.To)}") <i aria-hidden="true"><AppIcon Name="close" Size="15" /></i></button>
             }
 
             @if (groupSel is not null && (!Phone.IsPhone || shownTab == PhoneTab.Bees))
             {
-                <button type="button" class="chip scn-x" @onclick="() => groupSel = null">Selected bar · @Format.Plural(sideRows.Count, "bee", "bees") <i aria-hidden="true">✕</i></button>
+                <button type="button" class="chip scn-x" @onclick="() => groupSel = null">Selected bar · @Format.Plural(sideRows.Count, "bee", "bees") <i aria-hidden="true"><AppIcon Name="close" Size="15" /></i></button>
             }
             <span class="spacer"></span>
             @if (StepCount(view) > 0)
@@ -181,8 +181,8 @@
                 @* Jumps through the failed (or slow) bees in the chart, in time order: "Failed bee ‹ ›" with the arrows saying previous / next. *@
                 <span class="scn-step" role="group" aria-label="Step through the @StepWord bees">
                     <span class="scn-step-lbl">@(show == BeeShow.Slow ? "Slow" : "Failed") bee</span>
-                    <button type="button" class="link-btn" @onclick="() => StepTo(-1)" title="Previous @StepWord bee in the chart" aria-label="Previous @StepWord bee">‹</button>
-                    <button type="button" class="link-btn" @onclick="() => StepTo(1)" title="Next @StepWord bee in the chart" aria-label="Next @StepWord bee">›</button>
+                    <button type="button" class="link-btn" @onclick="() => StepTo(-1)" title="Previous @StepWord bee in the chart" aria-label="Previous @StepWord bee"><AppIcon Name="left" Size="15" /></button>
+                    <button type="button" class="link-btn" @onclick="() => StepTo(1)" title="Next @StepWord bee in the chart" aria-label="Next @StepWord bee"><AppIcon Name="right" Size="15" /></button>
                 </span>
             }
         </div>
@@ -198,15 +198,15 @@
             <div class="chart-status">
                 <span class="dock-window"></span>
                 <div class="dock-controls">
-                    <button type="button" data-scale-by="2" aria-label="Zoom out" title="Zoom out">−</button>
-                    <button type="button" data-scale-by="0.5" aria-label="Zoom in" title="Zoom in">+</button>
+                    <button type="button" data-scale-by="2" aria-label="Zoom out" title="Zoom out"><AppIcon Name="minus" Size="15" /></button>
+                    <button type="button" data-scale-by="0.5" aria-label="Zoom in" title="Zoom in"><AppIcon Name="plus" Size="15" /></button>
                     <button type="button" data-scale-by="0" aria-label="Show entire run" title="Show entire run">
-                        <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 4H4v5m12-5h4v5M4 15v5h4m12-5v5h-4M7 12h10"/></svg>
+                        <AppIcon Name="fit" Size="18" />
                     </button>
                 </div>
                 @if (aiming && s.Running && win is not { Follow: false })
                 {
-                    <button class="live-paused" @onclick="Resume" title="Show the newest bees now">● Live paused · @(newCount == 0 ? "no new bees" : Format.Plural(newCount, "new bee", "new bees"))</button>
+                    <button class="live-paused" @onclick="Resume" title="Show the newest bees now"><AppIcon Name="pause" Size="14" /> Live paused · @(newCount == 0 ? "no new bees" : Format.Plural(newCount, "new bee", "new bees"))</button>
                 }
             </div>
 
@@ -224,9 +224,9 @@
                         <div><small class="dock-stat">Duration</small><strong class="dock-duration"></strong></div>
                     </div>
                     <div class="dock-actions">
-                        <button type="button" class="dock-inspect dock-back" hidden>← Back</button>
+                        <button type="button" class="dock-inspect dock-back" hidden><AppIcon Name="back" Size="14" /> Back</button>
                         <span class="dock-counts"></span>
-                        <button type="button" class="dock-inspect dock-open">Inspect →</button>
+                        <button type="button" class="dock-inspect dock-open"><span>Inspect</span> <AppIcon Name="next" Size="14" /></button>
                     </div>
                 </div>
             </DockZoom>
@@ -314,13 +314,13 @@
             <ScenarioDescription Popup="true" Text="@(Catalog.Find(Snapshot.Plan.Scenarios[Index].ScenarioId)?.Description)" />
         }
         <button type="button" class="icon-btn sm" @onclick="() => Logs.Show(entry: Index)" title="Open logs filtered to @Snapshot.Labels[Index]" aria-label="Open logs of @Snapshot.Labels[Index]">
-            <svg class="yt-ico sm" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="3" /><path d="M7.5 9.5h9M7.5 13h6M7.5 16h3.5" /></svg>
+            <AppIcon Name="logs" Size="17" />
         </button>
         @if (Index < Snapshot.Plan.Scenarios.Count && Catalog.IsCustom(Snapshot.Plan.Scenarios[Index].ScenarioId))
         {
             var scriptScnId = Snapshot.Plan.Scenarios[Index].ScenarioId;
             <button type="button" class="icon-btn sm" @onclick="() => EditScript(scriptScnId)" title="Open this scenario's .cs file in the Script Editor" aria-label="Edit script">
-                <svg class="yt-ico sm" viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5" /><path d="m16 7 5 5-5 5" /></svg>
+                <AppIcon Name="code" Size="15" />
             </button>
         }
     </text>;
@@ -593,7 +593,7 @@
         else if (e.Key == "ArrowUp") StepBee(-1);
     }
 
-    /// <summary>‹ and › of the bee column: the bee above or below the selected one in the bee list.</summary>
+    /// <summary><AppIcon Name="left" Size="14" /> and › of the bee column: the bee above or below the selected one in the bee list.</summary>
     private void StepBee(int direction)
     {
         var rows = sideCache;

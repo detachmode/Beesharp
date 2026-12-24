@@ -47,7 +47,7 @@ try {
         await details.getByRole('button', { name: 'Focus branch' }).click();
         await page.waitForURL(/branch=/);
         assert((await rows.count()) < count);
-        await page.getByRole('button', { name: '← Back' }).click();
+        await page.getByRole('button', { name: 'Back', exact: true }).click();
         await rows.first().waitFor();
         assert.equal(await rows.count(), count);
         await rows.last().click();

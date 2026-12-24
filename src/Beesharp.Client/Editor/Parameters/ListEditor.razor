@@ -10,14 +10,14 @@
             <span class="idx">@(index + 1)</span>
             <input id="@(index == 0 ? Id : $"{Id}-{index}")" type="@(Urls ? "url" : "text")" value="@Item(index)" disabled="@Disabled"
                    aria-label="@($"Item {index + 1}")" @oninput="e => { Items[index] = e.Value?.ToString() ?? string.Empty; return OnEdited.InvokeAsync(); }" @onchange="OnCommit" />
-            <button type="button" class="icon-btn" title="Move up" aria-label="Move up" disabled="@(Disabled || index == 0)" @onclick="() => { Move(index, -1); return OnCommit.InvokeAsync(); }">↑</button>
-            <button type="button" class="icon-btn" title="Move down" aria-label="Move down" disabled="@(Disabled || index == Items.Count - 1)" @onclick="() => { Move(index, 1); return OnCommit.InvokeAsync(); }">↓</button>
-            <button type="button" class="icon-btn danger" title="Remove" aria-label="Remove" disabled="@Disabled" @onclick="() => { Items.RemoveAt(index); return OnCommit.InvokeAsync(); }">✕</button>
+            <button type="button" class="icon-btn" title="Move up" aria-label="Move up" disabled="@(Disabled || index == 0)" @onclick="() => { Move(index, -1); return OnCommit.InvokeAsync(); }"><AppIcon Name="arrow-up" Size="14" /></button>
+            <button type="button" class="icon-btn" title="Move down" aria-label="Move down" disabled="@(Disabled || index == Items.Count - 1)" @onclick="() => { Move(index, 1); return OnCommit.InvokeAsync(); }"><AppIcon Name="arrow-down" Size="14" /></button>
+            <button type="button" class="icon-btn danger" title="Remove" aria-label="Remove" disabled="@Disabled" @onclick="() => { Items.RemoveAt(index); return OnCommit.InvokeAsync(); }"><AppIcon Name="remove" Size="15" /></button>
         </div>
         @if (Placeholders.HasPlaceholder(Item(index))) { <PlaceholderHint Text="@Item(index)" /> }
         </div>
     }
-    <button type="button" class="btn ghost small" disabled="@Disabled" @onclick="() => { Items.Add(string.Empty); return OnCommit.InvokeAsync(); }">+ Add</button>
+    <button type="button" class="btn ghost small" disabled="@Disabled" @onclick="() => { Items.Add(string.Empty); return OnCommit.InvokeAsync(); }"><AppIcon Name="plus" Size="14" /> Add</button>
 </div>
 
 @code {

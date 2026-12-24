@@ -97,7 +97,7 @@
                         <button type="button" class="rt-bag-head" aria-expanded="@Aria.Bool(openRun || filtering)" @onclick="() => openRun = !openRun">
                             <span class="rt-bag-name">Run bag</span>
                             <span class="spacer"></span>
-                            <span class="rt-count">@Count(runRows.Count, rt.Run.Values.Count)</span><i class="rt-caret" aria-hidden="true">@((openRun || filtering) ? "▾" : "▸")</i>
+                            <span class="rt-count">@Count(runRows.Count, rt.Run.Values.Count)</span><i class="rt-caret" aria-hidden="true"><AppIcon Name="@((openRun || filtering) ? "down" : "right")" Size="13" /></i>
                         </button>
                         @if (openRun || filtering)
                         {
@@ -125,7 +125,7 @@
                             <span class="muted rt-note">entry bag</span>
                             <span class="spacer"></span>
                             <button type="button" class="rt-count rt-count-btn" aria-expanded="@Aria.Bool(open)" @onclick="() => ToggleEntry(entry)">
-                                @Count(rows.Count, bag.Values.Count)<i class="rt-caret" aria-hidden="true">@(open ? "▾" : "▸")</i>
+                                @Count(rows.Count, bag.Values.Count)<i class="rt-caret" aria-hidden="true"><AppIcon Name="@(open ? "down" : "right")" Size="13" /></i>
                             </button>
                         </div>
                         @if (open)

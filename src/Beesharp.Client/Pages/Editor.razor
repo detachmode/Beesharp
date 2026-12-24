@@ -38,7 +38,7 @@
                     <span class="pf-tag">C#</span>
                 }
                 <AppIcon Name="code" Size="16" /><span class="mono">@fileName</span>
-                <span class="caret">▾</span>
+                <span class="caret"><AppIcon Name="down" Size="13" /></span>
             </button>
             @if (filesOpen)
             {
@@ -63,7 +63,7 @@
                                 <button type="button" class="dd-item file-item @(isCur ? "on" : "")" role="menuitemradio" aria-checked="@Aria.Bool(isCur)"
                                         title="@($"{item.FileName} · {item.Name} · {(item.DiffersFromCurrent == true ? "Differs from current code" : "Exact code from run " + activeSnapshotRunId)}")"
                                         @onclick="() => PickRunSource(item)">
-                                    <span class="file-line">@(isCur ? "✓ " : "")<b>@item.FileName</b> <span class="pf-tag">RUN</span></span>
+                                    <span class="file-line">@if (isCur) { <AppIcon Name="selected" Size="14" /> }<b>@item.FileName</b> <span class="pf-tag">RUN</span></span>
                                     <span class="muted file-sub">@item.Name@(item.DiffersFromCurrent == true ? " · changed since run" : "")</span>
                                 </button>
                             }
@@ -79,7 +79,7 @@
                             var item = s;
                             var isCur = selectedRunSource is null && !isPreflight && selectedCompiled is null && selectedId == item.ScriptId;
                             <button type="button" class="dd-item file-item @(isCur ? "on" : "")" role="menuitemradio" aria-checked="@Aria.Bool(isCur)" title="@item.FileName · @item.ScenarioName" @onclick="() => PickScenarioFile(item)">
-                                <span class="file-line">@(isCur ? "✓ " : "")<b>@item.FileName</b></span>
+                                <span class="file-line">@if (isCur) { <AppIcon Name="selected" Size="14" /> }<b>@item.FileName</b></span>
                                 <span class="muted file-sub">@item.ScenarioName</span>
                             </button>
                         }
@@ -92,7 +92,7 @@
                                 var item = c;
                                 var isCur = selectedRunSource is null && selectedCompiled is not null && string.Equals(selectedCompiled.Id, item.Id, StringComparison.OrdinalIgnoreCase);
                                 <button type="button" class="dd-item file-item @(isCur ? "on" : "")" role="menuitemradio" aria-checked="@Aria.Bool(isCur)" title="@item.Name (@item.Id) · read-only compiled C#" @onclick="() => PickCompiledScenarioAsync(item)">
-                                    <span class="file-line">@(isCur ? "✓ " : "")<b>@item.Name</b> <span class="pf-tag">C#</span></span>
+                                    <span class="file-line">@if (isCur) { <AppIcon Name="selected" Size="14" /> }<b>@item.Name</b> <span class="pf-tag">C#</span></span>
                                     <span class="muted file-sub">@item.Id</span>
                                 </button>
                             }
@@ -108,7 +108,7 @@
                             var item = pf;
                             var isCur = selectedRunSource is null && isPreflight && !isShutdown && selectedId == item.ScriptId;
                             <button type="button" class="dd-item file-item @(isCur ? "on" : "")" role="menuitemradio" aria-checked="@Aria.Bool(isCur)" title="@($"{item.FileName}{(item.IsCompiled ? " · read-only compiled C#" : "")}")" @onclick="() => PickPreflightFile(item)">
-                                <span class="file-line">@(isCur ? "✓ " : "")<b>@item.FileName</b>@if (item.IsCompiled) { <text> </text><span class="pf-tag">C#</span> }</span>
+                                <span class="file-line">@if (isCur) { <AppIcon Name="selected" Size="14" /> }<b>@item.FileName</b>@if (item.IsCompiled) { <text> </text><span class="pf-tag">C#</span> }</span>
                             </button>
                         }
                         <div class="dd-sep" role="separator"></div>
@@ -122,7 +122,7 @@
                             var item = sd;
                             var isCur = selectedRunSource is null && isShutdown && selectedId == item.ScriptId;
                             <button type="button" class="dd-item file-item @(isCur ? "on" : "")" role="menuitemradio" aria-checked="@Aria.Bool(isCur)" title="@($"{item.FileName}{(item.IsCompiled ? " · read-only compiled C#" : "")}")" @onclick="() => PickShutdownFile(item)">
-                                <span class="file-line">@(isCur ? "✓ " : "")<b>@item.FileName</b>@if (item.IsCompiled) { <text> </text><span class="pf-tag">C#</span> }</span>
+                                <span class="file-line">@if (isCur) { <AppIcon Name="selected" Size="14" /> }<b>@item.FileName</b>@if (item.IsCompiled) { <text> </text><span class="pf-tag">C#</span> }</span>
                             </button>
                         }
                         @if (fileFilter.Length > 0 && shownRunSources.Count + shownScripts.Count + shownCompiled.Count + shownPre.Count + shownEnd.Count == 0)
@@ -131,9 +131,9 @@
                         }
                     </ChildContent>
                     <Foot>
-                        <button type="button" class="dd-item" role="menuitem" @onclick="NewScenarioScript">+ New scenario .cs</button>
-                        <button type="button" class="dd-item" role="menuitem" @onclick="NewPreflightScript">+ New preflight .cs</button>
-                        <button type="button" class="dd-item" role="menuitem" @onclick="NewShutdownScript">+ New shutdown .cs</button>
+                        <button type="button" class="dd-item" role="menuitem" @onclick="NewScenarioScript"><AppIcon Name="plus" Size="14" /> New scenario .cs</button>
+                        <button type="button" class="dd-item" role="menuitem" @onclick="NewPreflightScript"><AppIcon Name="plus" Size="14" /> New preflight .cs</button>
+                        <button type="button" class="dd-item" role="menuitem" @onclick="NewShutdownScript"><AppIcon Name="plus" Size="14" /> New shutdown .cs</button>
                         <label class="dd-item" role="menuitem" style="cursor:pointer">
                             Upload .cs…
                             <InputFile OnChange="OnFileUpload" accept=".cs,.csx" style="display:none" />
@@ -145,7 +145,10 @@
 
         @if (statusMessage is not null)
         {
-            <span class="script-status @(statusIsError ? "field-error" : "saved")" role="status">@statusMessage</span>
+            <span class="script-status @(statusIsError ? "field-error" : "saved")" role="status">
+                @statusMessage
+                @if (!statusIsError) { <AppIcon Name="check" Size="14" /> }
+            </span>
         }
         else if (DataMode.IsFakeMode)
         {
@@ -179,13 +182,13 @@
 
         <button type="button" class="btn secondary small" @onclick="RunTest" disabled="@(busy || !canTry)"
                 title="@(DataMode.IsFakeMode ? "Scripts are tried on the server: switch to Live" : !canTry ? "Save the script first to try it out" : isPreflight ? $"Run this {ProgramName} once and see its output" : "Run the scenario once with one bee")">
-            ▶ Try
+            <AppIcon Name="play" Size="14" /> Try
         </button>
 
         <div class="dd">
             <button type="button" class="btn ghost small" aria-haspopup="menu" aria-expanded="@Aria.Bool(moreOpen)"
                     @onclick="() => { moreOpen = !moreOpen; filesOpen = false; }" aria-label="More script actions" title="More actions">
-                ⋯
+                <AppIcon Name="more" />
             </button>
             @if (moreOpen)
             {
@@ -194,7 +197,7 @@
                     <button type="button" class="dd-item" role="menuitem" disabled="@(busy || isCompiledView)" @onclick="() => { moreOpen = false; renameOpen = true; }">Rename file…</button>
                     @if (!isPreflight)
                     {
-                        <button type="button" class="dd-item" role="menuitem" disabled="@(busy || (selectedSummary is null && selectedCompiled is null) || Sim.IsRunning)" @onclick="() => { moreOpen = false; AddToPlan(); }">+ Add to plan</button>
+                        <button type="button" class="dd-item" role="menuitem" disabled="@(busy || (selectedSummary is null && selectedCompiled is null) || Sim.IsRunning)" @onclick="() => { moreOpen = false; AddToPlan(); }"><AppIcon Name="plus" Size="14" /> Add to plan</button>
                     }
                     else
                     {
@@ -884,7 +887,7 @@
         var scenario = Catalog.Find(scenarioId);
         if (scenario is null) return;
         Sim.AddEntry(scenario);
-        statusMessage = "Added to plan ✓";
+        statusMessage = "Added to plan";
         statusIsError = false;
     }
 
@@ -893,7 +896,7 @@
         if (selectedPreflight is null) return;
         if (isShutdown) Sim.Plan.ShutdownScriptId = selectedPreflight.ScriptId;
         else Sim.Plan.PreflightScriptId = selectedPreflight.ScriptId;
-        statusMessage = $"Set as plan {ProgramName} ✓";
+        statusMessage = $"Set as plan {ProgramName}";
         statusIsError = false;
     }
 

@@ -125,7 +125,7 @@ export function installControls(canvas, api) {
   function stop() {
     clearInterval(timer);
     timer = null;
-    play.textContent = '▶';
+    play.classList.remove('playing');
     play.setAttribute('aria-label','Replay timeline');
   }
   function range(a,b) {
@@ -147,7 +147,7 @@ export function installControls(canvas, api) {
   function replay() {
     if (timer) { stop(); return; }
     if (hi === n) range(lo,lo+1);
-    play.textContent = 'Ⅱ';
+    play.classList.add('playing');
     play.setAttribute('aria-label','Pause timeline');
     let t = performance.now();
     timer = setInterval(()=>{

@@ -3,11 +3,11 @@
     @if (Popup)
     {
         <button type="button" class="icon-btn sm" popovertarget="@id" title="Scenario description" aria-label="Scenario description">
-            <svg class="yt-ico sm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M12 11v5m0-9v.5" /></svg>
+            <AppIcon Name="info" Size="15" />
         </button>
         <section id="@id" popover="auto" class="scenario-about" aria-label="Scenario description">
             <header>Scenario description
-                <button type="button" class="icon-btn sm" aria-label="Close description" popovertarget="@id" popovertargetaction="hide">×</button>
+                <button type="button" class="icon-btn sm" aria-label="Close description" popovertarget="@id" popovertargetaction="hide"><AppIcon Name="close" Size="15" /></button>
             </header>
             <MarkdownBlock Text="@Text" />
         </section>

@@ -59,7 +59,7 @@
 <div class="page home-page">
     <section class="home-hero" aria-label="Workspace overview">
         <div class="home-hero-text">
-            <h1 class="heading-with-ico"><AppIcon Name="@(plans ? "gauge" : compare ? "compare" : "chart")" Size="24" />@title</h1>
+            <h1 class="heading-with-ico"><AppIcon Name="@(plans ? "plans" : compare ? "compare" : "runs")" Size="24" />@title</h1>
             <p class="home-sub mono">
                 @if (!isFake)
                 {
@@ -83,7 +83,7 @@
                     <button type="button" class="btn secondary" @onclick="OpenOverview">Watch live run</button>
                 }
                 <button type="button" class="btn secondary" @onclick="CreateNewPlan">
-                    <svg class="yt-ico xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+                    <AppIcon Name="plus" Size="14" />
                     <span>New plan</span>
                 </button>
             }
@@ -104,7 +104,7 @@
         @if (isRunning)
         {
             <div class="plans-locked-banner" role="status">
-                <span class="home-kicker is-live"><i aria-hidden="true"></i>@(paused ? "Run paused" : "Run active")</span>
+                <span class="home-kicker is-live"><AppIcon Name="@(paused ? "pause" : "active")" />@(paused ? "Run paused" : "Run active")</span>
                 <span>You can create and edit plans while the run is in progress. Starting another run unlocks once it finishes.</span>
             </div>
         }
@@ -138,7 +138,7 @@
                                 <button type="button" class="btn run small" disabled="@isRunning"
                                         title="@(isRunning ? "Wait for the active run to finish" : "Run this draft")"
                                         @onclick="() => OpenRunDialog(currentName, isPreset: false, isCurrentPlan: true, plan)">
-                                    <svg class="yt-ico xs" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none" /></svg>
+                                    <AppIcon Name="play" Size="14" />
                                     <span>Run</span>
                                 </button>
                             }
@@ -178,7 +178,7 @@
                                 <button type="button" class="btn run small" disabled="@isRunning"
                                         title="@(isRunning ? "Wait for the active run to finish" : "Run this plan")"
                                         @onclick="() => OpenRunDialog(name, isPreset: true, isCurrentPlan: false, rowPlan)">
-                                    <svg class="yt-ico xs" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none" /></svg>
+                                    <AppIcon Name="play" Size="14" />
                                     <span>Run</span>
                                 </button>
                             }
@@ -195,7 +195,7 @@
             {
                 <article class="home-card home-card-live" role="button" tabindex="0" @onclick="OpenOverview" @onkeydown="e => OnCardKey(e, OpenOverview)">
                     <div class="home-card-head">
-                        <span class="home-kicker is-live"><i aria-hidden="true"></i>Active run</span>
+                        <span class="home-kicker is-live"><AppIcon Name="@(paused ? "pause" : "active")" />Active run</span>
                         <span class="home-badge is-live">@(paused ? "Paused" : "Running")</span>
                     </div>
                     <div class="home-card-title">@liveTitle</div>
@@ -229,7 +229,7 @@
                         @if (plan.Scenarios.Count > 0)
                         {
                             <button type="button" class="btn run small" @onclick="StartAndWatch">
-                                <svg class="yt-ico xs" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none" /></svg>
+                                <AppIcon Name="play" Size="14" />
                                 <span>Start run</span>
                             </button>
                         }
@@ -340,7 +340,7 @@
                         </div>
                         <PageFilter Label="runs" @bind-Value="historyQuery" />
                         <button type="button" class="icon-btn" title="Refresh history" aria-label="Refresh history" @onclick="RefreshHistoryAsync">
-                            <svg class="yt-ico xs" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36L21 8" /><path d="M21 3v5h-5" /></svg>
+                            <AppIcon Name="refresh" Size="14" />
                         </button>
                     </div>
                 }
@@ -435,7 +435,7 @@
                         <span class="home-preset-meta mono">@dlg.ScenarioCount @(dlg.ScenarioCount == 1 ? "scenario" : "scenarios") · @Format.Rate(dlg.RatePerMinute) bees/min · ~@estText bees</span>
                     </div>
                     <span class="spacer"></span>
-                    <button type="button" class="icon-btn" @onclick="CloseRunDialog" aria-label="Close">✕</button>
+                    <button type="button" class="icon-btn" @onclick="CloseRunDialog" aria-label="Close"><AppIcon Name="close" Size="15" /></button>
                 </div>
                 <div class="run-dlg-body">
                     <div class="run-dlg-field">
@@ -457,7 +457,7 @@
                 <div class="run-dlg-foot">
                     <button type="button" class="btn tertiary" @onclick="CloseRunDialog">Cancel</button>
                     <button type="button" class="btn run" @onclick="ConfirmRunDialog">
-                        <svg class="yt-ico xs" viewBox="0 0 24 24" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4" fill="currentColor" stroke="none" /></svg>
+                        <AppIcon Name="play" Size="14" />
                         <span>Start run</span>
                     </button>
                 </div>

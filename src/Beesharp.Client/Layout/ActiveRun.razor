@@ -18,10 +18,10 @@
     <button type="button" class="active-run @(viewingHistory ? "background-run" : "") @(paused ? "paused" : "")" @onclick="GoToLive"
             title="@(viewingHistory ? $"Back to live run ({title})" : title)"
             aria-label="@($"View live run · {state} · {title} · {Format.Time(elapsed)}")">
-        <i aria-hidden="true"></i>@state <span>@Format.Time(elapsed)</span>
+        <AppIcon Name="@(paused ? "pause" : "active")" />@state <span>@Format.Time(elapsed)</span>
         @if (viewingHistory)
         {
-            <strong>View live</strong><b aria-hidden="true">→</b>
+            <strong>View live</strong><b aria-hidden="true"><AppIcon Name="next" Size="15" /></b>
         }
     </button>
 }

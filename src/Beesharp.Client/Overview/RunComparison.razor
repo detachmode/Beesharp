@@ -45,7 +45,7 @@ else
                     aria-haspopup="menu" aria-expanded="@Aria.Bool(pickerOpen)">
                 <span>Select runs</span>
                 <span class="cmp-runs-count mono">@chosen.Count</span>
-                <span class="caret" aria-hidden="true">▾</span>
+                <span class="caret" aria-hidden="true"><AppIcon Name="down" Size="13" /></span>
             </button>
             @if (pickerOpen)
             {
@@ -259,7 +259,7 @@ else
                             @foreach (var r in chosen)
                             {
                                 var id = r.RunId;
-                                <td><button disabled="@Locked" @onclick="() => OnOpen.InvokeAsync((id, null))">Open run →</button></td>
+                                <td><button disabled="@Locked" @onclick="() => OnOpen.InvokeAsync((id, null))">Open run <AppIcon Name="next" Size="14" /></button></td>
                             }
                         </tr>
                     </tbody>
