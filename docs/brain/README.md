@@ -142,3 +142,4 @@ What follows from it: limits, things to keep in mind, follow-up work.
 | [0102](0102-side-panels.md) | Shared side panel borders for resizing, collapsing and restoring | Implemented |
 | [0103](0103-local-trace-collection.md) | Collect sampled bees in local Aspire and refresh the trace index | Implemented |
 | [0104](0104-trace-context.md) | Scenario and timing context in the trace browser | Implemented |
+| [0105](0105-burst-window.md) | Scenario chart burst grouping and window boundaries | Implemented |

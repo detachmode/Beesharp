@@ -91,11 +91,13 @@ try {
     window.intersections = [];
     let right;
     ctx.clearRect = (...args) => {
+      window.rects = [];
       right = -Infinity;
       clear(...args);
     };
     ctx.roundRect = (x, y, w, h, radii) => {
       if (Array.isArray(radii)) {
+        window.rects.push([x, x + w]);
         if (x < right) window.intersections.push([x, right]);
         right = x + w;
       }
@@ -129,6 +131,40 @@ try {
     el.style.width = '362px';
   });
   await frame();
+
+  // Count actual painted columns and check both edges of the canvas clip.
+  for (const [width, from, to, expected] of [
+    [320, 0, 120, 20],
+    [319, 0, 120, 20],
+    [304, 0, 120, 19],
+    [640, 60, 90, 20],
+    [640, 30.01, 60.01, 20],
+    [640, 30, 60, 0],
+  ]) {
+    await page.evaluate(([width, from, to]) => {
+      document.querySelector('.dock-plot').style.width = width + 34 + 'px';
+      window.feed(Array.from({ length: 20 }, (_, i) => [i, 60, 500, 0]).flat(), from, to);
+    }, [width, from, to]);
+    await frame();
+    const rects = await page.evaluate(() => window.rects);
+    assert.equal(rects.length, expected, 'columns at ' + width + 'px from ' + from);
+    assert.ok(rects.every(([l, r]) => l >= 17 && r <= 17 + width));
+  }
+  await plot.evaluate((el) => el.style.removeProperty('width'));
+
+  // A grouped burst straddling a boundary must inspect only the visible IDs.
+  await page.evaluate(() => {
+    window.calls.length = 0;
+    window.feed(Array.from({ length: 100 }, (_, i) => [i, 60 + i / 10000, 500, 0]).flat(), 60.005, 110, 2);
+  });
+  await frame();
+  await page.locator('.dock-open').click();
+  assert.deepEqual(
+    await page.evaluate(() => window.calls.find(([m]) => m === 'Group')[1]),
+    Array.from({ length: 50 }, (_, i) => i + 50),
+  );
+  await page.locator('.dock-back').click();
+  await page.evaluate(() => { window.calls.length = 0; });
 
   // Non-consecutive sequences, shuffled completion order, one clustered burst.
   await page.evaluate(() =>

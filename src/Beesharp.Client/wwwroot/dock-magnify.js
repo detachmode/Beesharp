@@ -176,7 +176,6 @@ export function attach(root, ref) {
     list.reduce((best, b) => (!best || Math.abs(b.x - x) < Math.abs(best.x - x) ? b : best), null);
   // A bar owns a stable slice of the original bees. Zoom and screen width
   // determine the slice size. Panning only translates the slices.
-  const levels = [1, 2, 5, 10, 20, 50, 100];
 
   let detail = null,
     firstMember = 0,
@@ -216,7 +215,6 @@ export function attach(root, ref) {
       p = w / span,
       out = [];
     function emit(list, x, pitch, size, t, cell) {
-      if (x + pitch / 2 <= pad + 0.5 || x - pitch / 2 >= w + pad - 0.5) return;
       if (cell?.summary) {
         out.push({ ...cell.summary, x });
         return;
@@ -260,11 +258,11 @@ export function attach(root, ref) {
       for (let i = 0; i < data.length; ) {
         const b = data[i],
           size = b.size;
-        const unit = Math.min(end * p / size, size > 1 ? 34 : 42, (b.room * p * (size > 1 ? 0.86 : 1)) / size);
-        if (unit * size < minPitch) {
+        const unit = Math.min(w / size, size > 1 ? 34 : 42, (b.room * p * (size > 1 ? 0.86 : 1)) / size);
+        if (unit * size < minPitch * 0.75) {
           const slot = Math.floor(b.t / step);
           let j = i + size;
-          while (j < data.length && data[j].t < (slot + 1) * step && data[j].room * p < minPitch)
+          while (j < data.length && data[j].t < (slot + 1) * step && data[j].room * p < minPitch * 0.75)
             j += data[j].size;
           // A slot determines membership only. Its midpoint can coincide with
           // an ungrouped neighbour, particularly when a bucket has one bee.
@@ -280,14 +278,15 @@ export function attach(root, ref) {
           i = j;
           continue;
         }
-        const n = Math.min(size, levels.find((n) => n * unit >= minPitch) || Math.ceil(minPitch / unit));
-        const cols = Math.ceil(size / n),
+        // Round the available column count, then distribute members evenly.
+        // A one-pixel resize should never turn every single into a pair.
+        const cols = clamp(Math.round((unit * size) / minPitch), 1, size),
           pitch = (unit * size) / cols;
         // Leave room for bursts at both boundaries of the run.
         const center = clamp(b.t * p, (unit * size) / 2, Math.max((unit * size) / 2, end * p - (unit * size) / 2));
         for (let j = 0; j < cols; j++) {
           cells.push({
-            list: data.slice(i + j * n, i + Math.min(size, (j + 1) * n)),
+            list: data.slice(i + Math.floor(j * size / cols), i + Math.floor((j + 1) * size / cols)),
             t: b.t,
             pitch,
             size,
@@ -321,19 +320,34 @@ export function attach(root, ref) {
       }
       cache = { key, cells: packed };
     }
-    const offset = start * p;
-    let lo = 0,
-      hi = cache.cells.length;
+    // Match the list's [from, to) by actual start time. A burst can extend
+    // far beyond its timestamp in either direction once spread into columns.
+    const until = start + span >= end ? Infinity : start + span;
+    const cells = cache.cells;
+    let lo = 0, hi = cells.length;
     while (lo < hi) {
-      const mid = (lo + hi) >>> 1,
-        cell = cache.cells[mid];
-      if (cell.x + cell.pitch / 2 < offset) lo = mid + 1;
+      const mid = (lo + hi) >>> 1;
+      if (cells[mid].list.at(-1).t < start) lo = mid + 1;
       else hi = mid;
     }
-    for (let i = lo; i < cache.cells.length; i++) {
-      const cell = cache.cells[i];
-      if (cell.x - cell.pitch / 2 > offset + w) break;
-      emit(cell.list, pad + cell.x - offset, cell.pitch, cell.size, cell.t, cell);
+    let right = lo;
+    while (right < cells.length && cells[right].list[0].t < until) right++;
+
+    // Reserve a slot per visible column. Only move centres that would
+    // crowd an edge, so scrubbing still tracks the interior time grid.
+    const slot = Math.min(16, w / (right - lo));
+    const center = (i) => clamp(cells[i].x - start * p, (i - lo + 0.5) * slot, w - (right - i - 0.5) * slot);
+    for (let i = lo; i < right; i++) {
+      const cell = cells[i];
+      const x = center(i);
+      const pitch = Math.min(
+        cell.pitch,
+        i > lo ? x - center(i - 1) : 2 * x,
+        i + 1 < right ? center(i + 1) - x : 2 * (w - x),
+      );
+      const full = cell.list[0].t >= start && cell.list.at(-1).t < until;
+      const list = full ? cell.list : cell.list.filter((b) => b.t >= start && b.t < until);
+      if (list.length) emit(list, pad + x, pitch, cell.size, cell.t, full && pitch === cell.pitch ? cell : null);
     }
     return out;
   }
