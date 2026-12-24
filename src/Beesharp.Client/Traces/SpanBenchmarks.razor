@@ -16,8 +16,8 @@
             @foreach (var point in stats.Points)
             {
                 var match = point.Example;
-                var current = match?.Sequence == Bee - 1 && match.SpanId == Span.SpanId;
                 var original = match?.Sequence == data.OriginalBee - 1 && match.SpanId == data.Original[0].SpanId;
+                var current = data.Target == null ? original : data.Target.Rank == point.Rank;
                 var approximate = match != null && Math.Abs(match.DurationMs - point.DurationMs) >= .005;
                 <button type="button" disabled="@(match == null || current)"
                         aria-pressed="@Aria.Bool(data.Target?.Rank == point.Rank)"
@@ -40,7 +40,7 @@
             <table aria-label="Compare span durations">
                 <thead><tr><th>Span (ms)</th><th>Original B@(data.OriginalBee)</th><th>P@(data.Target.Rank) B@(Bee)</th><th>Change</th></tr></thead>
                 <tbody>
-                    @foreach (var row in aligned)
+                    @foreach (var row in Aligned)
                     {
                         var s = (row.Original ?? row.Example)!;
                         var delta = row.Example?.DurationMs - row.Original?.DurationMs;
@@ -53,7 +53,7 @@
                     }
                 </tbody>
             </table>
-            @if (aligned.Any(r => r.Original == null || r.Example == null))
+            @if (Aligned.Any(r => r.Original == null || r.Example == null))
             {
                 <small class="muted">— No matching span</small>
             }
@@ -75,7 +75,7 @@ else if (message != null)
 
     private readonly CancellationTokenSource lifetime = new();
     private SpanComparison? comparison;
-    private IReadOnlyList<SpanComparison.Row> aligned = [];
+    [Parameter] public IReadOnlyList<SpanComparison.Row> Aligned { get; set; } = [];
     private string? message;
     private static string Ms(double n) => $"{n:0.##} ms";
     private RenderFragment DurationLink(int bee, TraceSpanViewDto? span) => @<text>
@@ -89,12 +89,7 @@ else if (message != null)
     protected override async Task OnInitializedAsync()
     {
         comparison = Previous;
-        if (comparison != null)
-        {
-            if (comparison.Target != null)
-                aligned = SpanComparison.Align(comparison.Original, SpanComparison.Branch(Trace.Spans, Span));
-            return;
-        }
+        if (comparison != null) return;
         if (TraceTree.IsStep(Span) || Span.Attributes?.ContainsKey("beesharp.actor.number") == true) return;
         message = "Loading percentiles…";
         try

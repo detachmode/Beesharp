@@ -30,6 +30,8 @@
                 const list = document.querySelector('.tx-list');
                 const row = list?.querySelector('.picked');
                 if (!row) return;
+                if (row.classList.contains('tx-pair') && matchMedia('(max-width:900px)').matches)
+                    list.closest('.tx-work').scrollIntoView({ block: 'start' });
                 const head = list.querySelector('.tx-head').getBoundingClientRect();
                 const bounds = row.getBoundingClientRect();
                 const bottom = list.getBoundingClientRect().bottom;

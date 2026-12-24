@@ -1,0 +1,47 @@
+@foreach (var pair in Rows)
+{
+    var span = (pair.Original ?? pair.Example)!;
+    var root = pair.Original != null ? Rows[0].Original! : Rows[0].Example!;
+    var operation = TracePercentiles.Operation(span);
+    <div class="tx-row tx-pair @(pair == Rows[0] ? "picked" : "")" role="group" aria-label="@operation">
+        <div class="tx-name" style="--depth:@Math.Min(8, span.Depth - root.Depth)">
+            <span class="tx-label" title="@operation">@operation</span>
+            <small class="tx-inline-service">@span.Service</small>
+        </div>
+        <small class="tx-service" title="@span.Service">@span.Service</small>
+        @Lane(pair.Original, Rows[0].Original!, OriginalBee, "Original", "B" + OriginalBee)
+        @Lane(pair.Example, Rows[0].Example!, ExampleBee, "P" + Rank, "P" + Rank)
+    </div>
+}
+
+@code {
+    [Parameter, EditorRequired] public IReadOnlyList<SpanComparison.Row> Rows { get; set; } = [];
+    [Parameter, EditorRequired] public string RunId { get; set; } = "";
+    [Parameter] public int OriginalBee { get; set; }
+    [Parameter] public int ExampleBee { get; set; }
+    [Parameter] public int Rank { get; set; }
+    [Parameter] public double Start { get; set; }
+    [Parameter] public double End { get; set; }
+
+    private RenderFragment Lane(TraceSpanViewDto? span, TraceSpanViewDto root, int bee, string label, string badge) => @<text>
+        @if (span == null)
+        {
+            <div class="tx-lane muted" aria-label="@label B@(bee) · No matching span">
+                <small>@badge</small><span class="tx-track"></span><span class="tx-time">—</span><span class="tx-self">—</span>
+            </div>
+        }
+        else
+        {
+            var scale = 100 / Math.Max(.001, End - Start);
+            var offset = span.StartOffsetMs - root.StartOffsetMs;
+            var style = FormattableString.Invariant($"--t:{TraceTree.SpeedColor(span)};left:{(offset - Start) * scale}%;width:{span.DurationMs * scale}%");
+            var tip = $"{label} B{bee} · {span.Service} · {TracePercentiles.Operation(span)} · {offset:0.##} ms from branch start · {span.DurationMs:0.##} ms · self {span.SelfMs:0.##} ms";
+            <a class="tx-lane" href="@TraceLink.Href(RunId, bee, span.SpanId, span.SpanId)" title="@tip" aria-label="@tip">
+                <small>@badge</small>
+                <span class="tx-track"><i data-span-bar="@span.SpanId" style="@style"></i></span>
+                <span class="tx-time">@($"{span.DurationMs:0.##} ms")</span>
+                <span class="tx-self">@($"{span.SelfMs:0.##} ms")</span>
+            </a>
+        }
+    </text>;
+}

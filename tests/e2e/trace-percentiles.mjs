@@ -24,6 +24,7 @@ try {
         assert.deepEqual(await buttons.locator('span').allTextContents(), ['P50', 'P95', 'P99']);
         const jump = panel.locator('.tx-ranks button:enabled').first();
         assert(await jump.count(), 'Choose a trace with another saved example');
+        const rank = await jump.locator("span").innerText();
         await jump.click();
         const table = panel.getByRole('table', { name: 'Compare span durations' });
         await table.waitFor();
@@ -31,6 +32,19 @@ try {
         const target = new URL(page.url()).searchParams;
         assert(target.get('branch'));
         assert.equal(target.get('branch'), target.get('span'));
+        const pairs = page.locator('.tx-pair');
+        assert.equal(await pairs.count(), await table.locator('tbody tr').count());
+        await pairs.first().waitFor();
+        const lanes = pairs.first().locator('.tx-lane');
+        assert.deepEqual(await lanes.locator('small').allTextContents(), ['B' + bee, rank]);
+        const original = await lanes.first().locator('i').boundingBox();
+        const example = await lanes.last().locator('i').boundingBox();
+        assert.equal(original.x, example.x, 'branch roots start together');
+        assert(original.y < example.y, 'original above percentile');
+        assert.equal(new URL(await lanes.first().getAttribute('href'), base).searchParams.get('bee'), String(bee));
+        assert.equal(new URL(await lanes.last().getAttribute('href'), base).searchParams.get('bee'), target.get('bee'));
+        assert(await pairs.evaluateAll(rows => rows.every(row =>
+            row.querySelectorAll('.tx-lane').length === 2 && row.scrollWidth <= row.clientWidth)));
         const amounts = table.locator('tbody tr').first().getByRole('link');
         assert.equal(await amounts.count(), 2);
         assert.equal(new URL(await amounts.first().getAttribute('href'), base).searchParams.get('bee'), String(bee));
@@ -38,6 +52,7 @@ try {
         await page.waitForURL(url => url.searchParams.get('bee') === String(bee) && !url.searchParams.has('branch'));
         await buttons.first().waitFor();
         assert.equal(await table.count(), 0);
+        assert.equal(await pairs.count(), 0);
         assert.deepEqual(errors, []);
         await page.close();
     }

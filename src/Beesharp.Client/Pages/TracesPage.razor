@@ -109,10 +109,20 @@
             @if (trace is { Found: true } && rows.Count > 0)
             {
                 <div class="tx-who">
-                    <strong>B@(bee)</strong>
+                    @if (comparison is { Target: { } rank } paired)
+                    {
+                        <strong>Original B@(paired.OriginalBee) · P@(rank.Rank) B@(bee)</strong>
+                    }
+                    else
+                    {
+                        <strong>B@(bee)</strong>
+                    }
                     <strong class="tx-scenario" title="@ScenarioName">@ScenarioName</strong>
-                    <span>@rows.Count @(rows.Count == 1 ? "span" : "spans")</span>
-                    <span>@Ms(end - start)</span>
+                    @if (comparison?.Target == null)
+                    {
+                        <span>@rows.Count @(rows.Count == 1 ? "span" : "spans")</span>
+                        <span>@Ms(end - start)</span>
+                    }
                     @if (trace.SelectedFor.Contains("on demand"))
                     {
                         <span class="tx-ondemand">Jaeger · unsaved</span>
@@ -164,38 +174,46 @@
                         <span class="tx-time">Duration</span>
                         <span class="tx-self" title="Time outside child spans">Self</span>
                     </div>
-                    @foreach (var s in rows)
+                    @if (comparison is { Target: { } target } data)
                     {
-                        var hasChildren = tree.HasChildren(s.SpanId);
-                        var ownSpeed = TraceTree.ClassifySpeed(s);
-                        var childWorst = hasChildren ? tree.DescendantWorstSpeed(s.SpanId) : SpanSpeed.Fast;
-                        var childAlert = childWorst > SpanSpeed.Fast && childWorst > ownSpeed ? childWorst : SpanSpeed.Fast;
-                        var childAlertCss = childAlert == SpanSpeed.Failed ? "has-fail" : childAlert == SpanSpeed.Slow ? "has-slow" : "";
-                        var childAlertTip = childAlert == SpanSpeed.Failed ? "Contains a failed child span" : childAlert == SpanSpeed.Slow ? "Contains a slow child span" : null;
-                        <div data-span-row="@s.SpanId" class="tx-row tx-item @(TraceTree.IsStep(s) ? "tx-step" : "") @(selected == s ? "picked" : "")"
-                             role="button"
-                             tabindex="0"
-                             aria-label="@(childAlertTip == null ? Tip(s) : $"{Tip(s)} · {childAlertTip}")"
-                             @onclick="() => SelectSpan(s)"
-                             @onkeyup="e => OnRowKey(e, s)"
-                             @onmouseenter="e => OnHover(s, e)"
-                             @onmousemove="e => OnHoverMove(s, e)"
-                             @onmouseleave="() => OnLeave(s)">
-                            <div class="tx-name" style="--depth:@Math.Min(8, s.Depth - minDepth)">
-                                <span class="tx-label">@TracePercentiles.Operation(s)</span>
-                                <small class="tx-inline-service" style="color:@ServiceColor(s)">@s.Service</small>
+                        <SpanPairs Rows="aligned" OriginalBee="data.OriginalBee" ExampleBee="bee" Rank="target.Rank"
+                                   RunId="@trace.RunId" Start="start" End="end" />
+                    }
+                    else
+                    {
+                        @foreach (var s in rows)
+                        {
+                            var hasChildren = tree.HasChildren(s.SpanId);
+                            var ownSpeed = TraceTree.ClassifySpeed(s);
+                            var childWorst = hasChildren ? tree.DescendantWorstSpeed(s.SpanId) : SpanSpeed.Fast;
+                            var childAlert = childWorst > SpanSpeed.Fast && childWorst > ownSpeed ? childWorst : SpanSpeed.Fast;
+                            var childAlertCss = childAlert == SpanSpeed.Failed ? "has-fail" : childAlert == SpanSpeed.Slow ? "has-slow" : "";
+                            var childAlertTip = childAlert == SpanSpeed.Failed ? "Contains a failed child span" : childAlert == SpanSpeed.Slow ? "Contains a slow child span" : null;
+                            <div data-span-row="@s.SpanId" class="tx-row tx-item @(TraceTree.IsStep(s) ? "tx-step" : "") @(selected == s ? "picked" : "")"
+                                 role="button"
+                                 tabindex="0"
+                                 aria-label="@(childAlertTip == null ? Tip(s) : $"{Tip(s)} · {childAlertTip}")"
+                                 @onclick="() => SelectSpan(s)"
+                                 @onkeyup="e => OnRowKey(e, s)"
+                                 @onmouseenter="e => OnHover(s, e)"
+                                 @onmousemove="e => OnHoverMove(s, e)"
+                                 @onmouseleave="() => OnLeave(s)">
+                                <div class="tx-name" style="--depth:@Math.Min(8, s.Depth - minDepth)">
+                                    <span class="tx-label">@TracePercentiles.Operation(s)</span>
+                                    <small class="tx-inline-service" style="color:@ServiceColor(s)">@s.Service</small>
+                                </div>
+                                <small class="tx-service" style="color:@ServiceColor(s)">@s.Service</small>
+                                <span class="tx-track"><i data-span-bar="@s.SpanId" class="@childAlertCss" style="@Bar(s)"></i></span>
+                                <span class="tx-time">
+                                    @if (ownSpeed is SpanSpeed.Slow or SpanSpeed.Failed)
+                                    {
+                                        <strong style="color:@Color(s)">@ownSpeed</strong>
+                                    }
+                                    @Ms(s.DurationMs)
+                                </span>
+                                <span class="tx-self">@Ms(s.SelfMs)</span>
                             </div>
-                            <small class="tx-service" style="color:@ServiceColor(s)">@s.Service</small>
-                            <span class="tx-track"><i data-span-bar="@s.SpanId" class="@childAlertCss" style="@Bar(s)"></i></span>
-                            <span class="tx-time">
-                                @if (ownSpeed is SpanSpeed.Slow or SpanSpeed.Failed)
-                                {
-                                    <strong style="color:@Color(s)">@ownSpeed</strong>
-                                }
-                                @Ms(s.DurationMs)
-                            </span>
-                            <span class="tx-self">@Ms(s.SelfMs)</span>
-                        </div>
+                        }
                     }
                 </div>
                 @if (pin != null)
@@ -205,7 +223,7 @@
                                        Spans="trace.Spans" Close="() => pin = null"
                                        Copy="() => CopySpanAsync(selected)" Copied="@(copiedSpanId == selected.SpanId)"
                                        Focus="@(selected.SpanId == Branch ? default : EventCallback.Factory.Create(this, () => FocusBranch(selected.SpanId)))">
-                            <SpanBenchmarks Trace="trace" Span="selected" Bee="bee" Branch="@Branch" Previous="comparison" Jump="JumpToExample" />
+                            <SpanBenchmarks Trace="trace" Span="selected" Bee="bee" Branch="@Branch" Previous="comparison" Aligned="aligned" Jump="JumpToExample" />
                         </SpanInspector>
                     </div>
                 }
@@ -446,12 +464,12 @@
                 else rows = [rows[i], .. rows.Skip(i + 1).TakeWhile(s => s.Depth > rows[i].Depth)];
             }
             selected = rows.FirstOrDefault(s => s.SpanId == Span) ?? rows[0];
-            LayoutRows();
             if (selected.SpanId == Span)
             {
                 comparison = jump;
                 pin = new object();
             }
+            LayoutRows();
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound) { message = TraceId != null ? "Trace ID not found in this run." : "Bee or run unavailable. Choose another bee."; }
@@ -506,8 +524,21 @@
         catch (HttpRequestException) { }
     }
 
+    private IReadOnlyList<SpanComparison.Row> aligned = [];
+
     private void LayoutRows()
     {
+        aligned = [];
+        if (comparison is { Target: not null } data)
+        {
+            aligned = SpanComparison.Align(data.Original, rows);
+            // Each branch starts at zero. Preserve child offsets, including clock skew.
+            var spans = data.Original.Select(s => (Offset: s.StartOffsetMs - data.Original[0].StartOffsetMs, s.DurationMs))
+                .Concat(rows.Select(s => (Offset: s.StartOffsetMs - rows[0].StartOffsetMs, s.DurationMs))).ToList();
+            start = spans.Min(s => s.Offset);
+            end = spans.Max(s => s.Offset + s.DurationMs);
+            return;
+        }
         tree = new TraceTree(rows);
         minDepth = rows.Min(s => s.Depth);
         start = rows.Min(s => s.StartOffsetMs);
