@@ -29,8 +29,21 @@
         @* Scenarios and parameters *@
         <g id="ic-cube" color="#93b4ff" stroke="currentColor"><path d="M12 2l9 5v10l-9 5-9-5V7z M3 7l9 5 9-5m-9 5v10" /></g>
         <g id="ic-parameters" color="#ffca70" stroke="currentColor"><path d="M6 2v4m0 6v10M3 6h6v6H3zM18 2v10m0 6v4m-3-10h6v6h-6z" /></g>
-        <g id="ic-bee" color="#ffcf58" stroke="currentColor"><path d="M5 10c-5-8 7-10 7 0 0-10 12-8 7 0M3 10h13a5 5 0 1 1 0 10H9q-5 0-6-10zM8 10v9m4-9v10m5-6v1" /></g>
-        <g id="ic-dead-bee" color="#ff626b" stroke="currentColor"><path d="M3 13h13a4 4 0 1 1 0 8H9q-5 0-6-8zM8 13v7m4-7v8M10 3l6 6m0-6-6 6" /></g>
+        @* The gaps between the abdomen stripes and the eye cutouts stay transparent on any panel. *@
+        <g id="bee-body">
+            <path stroke="currentColor" stroke-width="1.65" d="M12 10C7 9 2 6 4 3.8S11 4 12 10C10 1 19 1 16 7L13.5 10M18 10Q19 7 22 7" />
+            <path fill="currentColor" stroke="none" d="M7.5 10.1Q5.6 15 7.5 19.9Q4 19 2.8 16L.5 15L2.8 14Q4 11 7.5 10.1ZM9.4 9.7Q11 9.3 13 9.6Q10.4 15 13 20.4Q11 20.7 9.4 20.3Q7.5 15 9.4 9.7Z" />
+        </g>
+        <g id="bee-flight">
+            <use href="#bee-body" />
+            <path fill="currentColor" fill-rule="evenodd" stroke="none" d="M15 9.6H17.2A5.4 5.4 0 0 1 17.2 20.4H15Q12.4 15 15 9.6ZM19.7 14a1.3 1.3 0 1 1-2.6 0 1.3 1.3 0 1 1 2.6 0" />
+        </g>
+        <g id="ic-bee-fast" color="var(--good)" transform="rotate(-16 12 13)"><use href="#bee-flight" /></g>
+        <g id="ic-bee-slow" color="var(--slow)"><use href="#bee-flight" /></g>
+        <g id="ic-bee-failed" color="#ff737b" transform="rotate(16 12 13)">
+            <use href="#bee-body" />
+            <path fill="currentColor" fill-rule="evenodd" stroke="none" d="M15 9.6H17.2A5.4 5.4 0 0 1 17.2 20.4H15Q12.4 15 15 9.6ZM15.2 13.2l1.1-1.1 1.6 1.6 1.6-1.6 1.1 1.1-1.6 1.6 1.6 1.6-1.1 1.1-1.6-1.6-1.6 1.6-1.1-1.1 1.6-1.6Z" />
+        </g>
 
         @* Controls that inherit the button foreground unless a color is specified *@
         <g id="ic-close"><path d="M6 6l12 12M18 6 6 18" /></g>

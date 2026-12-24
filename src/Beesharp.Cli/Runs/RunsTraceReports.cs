@@ -149,7 +149,7 @@ public static class HotspotsText
             var threshold = e.SlowThresholdMs is { } t ? $", slow above {RunSummary.Ms(t)}" : "";
             sb.AppendLine($"{e.Endpoint}: {e.SlowCalls} of {e.TotalCalls} calls slow (typical {RunSummary.Ms(e.TypicalMs)}{threshold})");
             sb.AppendLine(e.Basis == "slow"
-                ? $"  {e.SlowCallsWithTrace} slow call(s) with a trace (median {RunSummary.Ms(e.SlowMedianMs)}), {e.TypicalCallsWithTrace} typical call(s) as the baseline"
+                ? $"  {e.SlowCallsWithTrace} slow call(s) with a trace (median {RunSummary.Ms(e.SlowMedianMs)}), {e.TypicalCallsWithTrace} typical call(s) with a trace"
                 : $"  no slow call with a trace; showing where its {e.TypicalCallsWithTrace} typical call(s) with a trace spend their time");
             var rank = 0;
             foreach (var h in e.Hotspots)
@@ -160,9 +160,11 @@ public static class HotspotsText
                     ? $"explains {h.Explains} of {e.SlowCallsWithTrace} slow calls ({Percent.Of(h.ExplainsShare)})"
                     : $"largest part of {h.Explains} of {e.TypicalCallsWithTrace} typical calls ({Percent.Of(h.ExplainsShare)})";
                 var baseline = h.BaselineSelfMs is { } b
-                    ? $", {(h.Factor is { } f ? $"{f:0.#}x " : "")}the baseline of {RunSummary.Ms(b)}"
+                    ? $", {(h.Factor is { } f ? $"{f:0.#}x " : "")}the baseline of {RunSummary.Ms(b)}" + (h.BaselineCount > 0 ? $" ({h.BaselineCount} matching calls)" : "")
                     : "";
-                sb.AppendLine($"  {rank}. {who}");
+                var context = h.Entry is int entry
+                    ? $" (entry {entry + 1}, step {h.Step + 1}, visit {h.Rep + 1}, call occurrence {h.Visit + 1})" : "";
+                sb.AppendLine($"  {rank}. {who}{context}");
                 sb.AppendLine($"     {explains}; typically {RunSummary.Ms(h.MedianSelfMs)} = {Percent.Of(h.MedianShare)} of the call{baseline}");
                 if (h.ExampleAttributes is { Count: > 0 })
                     sb.AppendLine($"     {string.Join("  ", h.ExampleAttributes.Select(kv => $"{kv.Key}={RunSummary.Shorten(kv.Value, 120)}"))}");

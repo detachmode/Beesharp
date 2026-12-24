@@ -311,10 +311,14 @@ beesharp runs timeline run.zip --bucket 10
 
 Where the time of slow calls went, per endpoint (brain 0065). Works on the distributed traces that were fetched into the
 run ([see below](#fetching-the-services-traces-into-the-run)). For each endpoint it takes the slow calls whose trace
-was fetched and finds, per call, the span (service + name) with the largest **self time** (its own time without its
+was fetched and finds, per call, the operation with the largest **self time** (its own time without its
 children, summed over the call, so five 100 ms queries count as 500 ms). It prints how many slow calls each span
 explains, its typical self time and share of the call, example trace IDs for `runs trace`, and the same span's typical
-time in the endpoint's typical calls (the baseline) with the factor. Time that no service span covers (network,
+time in comparable typical calls (the baseline) with the factor. Each row identifies the scenario entry, step,
+step visit and occurrence of the call, numbered from one in text and from zero in JSON. A match also requires
+the same parent operations, service, kind, normalized operation, destination and database query when available.
+Only matching calls contribute to the baseline. Without a match, the baseline and factor are absent in text
+and null in JSON. Time that no service span covers (network,
 queueing, client side) shows as the pseudo span `(outside services)`. An endpoint with no slow call that has a trace
 shows where its typical calls spend their time instead. The summary line says "x of y traces found"; the endpoints
 with the most slow traced calls come first.

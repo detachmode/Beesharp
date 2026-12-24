@@ -32,9 +32,9 @@
         <header class="bp-head">
             <div class="bp-top">
                 <b class="bp-title">
-                    @if (fb.Failed && !fb.Canceled) { <AppIcon Name="dead-bee" Size="24" /> } else { <AppIcon Name="bee" Size="20" /> }
+                    <AppIcon Name="@(fb.Failed ? "bee-failed" : fb.SlowCalls > 0 ? "bee-slow" : "bee-fast")" Size="24" />
                     <BeeChip Sequence="fb.Sequence" State="BeeOrder.StateOf(fb.Outcome)" Tint="fb.Tint" />
-                    <span class="bp-state @(fb.Failed ? "bad" : fb.SlowCalls > 0 ? "warn" : "good")"><AppIcon Name="@(fb.Failed ? "fail" : fb.SlowCalls > 0 ? "clock" : "check")" Size="15" />@(fb.Failed ? (fb.Canceled ? "Canceled" : "Failed") : fb.SlowCalls > 0 ? "Slow" : "Ok")</span>
+                    <span class="bp-state @(fb.Failed ? "bad" : fb.SlowCalls > 0 ? "warn" : "good")"><AppIcon Name="@(fb.Failed ? "fail" : fb.SlowCalls > 0 ? "clock" : "check")" Size="15" />@(fb.Failed ? (fb.Canceled ? "Canceled" : "Failed") : fb.SlowCalls > 0 ? "Slow" : "Fast")</span>
                 </b>
                 @Nav
             </div>

@@ -38,6 +38,21 @@ public class TraceTreeTests
         Assert.Null(result[5].Original);
     }
 
+    [Fact]
+    public void Same_named_children_with_different_destinations_or_queries_are_unmatched()
+    {
+        var root = Span("root", 0);
+        var child = Span("query", 1);
+        foreach (var tag in new[] { "server.address", "db.query.text" })
+        {
+            var rows = SpanComparison.Align(
+                [root, child with { Attributes = new Dictionary<string, string> { [tag] = "one" } }],
+                [root, child with { Attributes = new Dictionary<string, string> { [tag] = "two" } }]);
+            Assert.Null(rows[1].Example);
+            Assert.Null(rows[2].Original);
+        }
+    }
+
     private static List<TraceSpanViewDto> SampleRows() =>
     [
         Span("root", 0),

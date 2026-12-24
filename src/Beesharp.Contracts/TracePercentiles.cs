@@ -39,24 +39,32 @@ public sealed record TracePercentiles(string Endpoint, bool SavedSpansOnly, int 
 
         string endpoint;
         List<Sample> samples;
+        var sites = CallSite.Index(calls);
         var call = calls.FirstOrDefault(c => c.TraceId == traceId && c.SpanId == spanId);
         var downstream = call.SpanId is null;
         if (!downstream)
         {
-            var map = EndpointGrouper.BuildMap(calls.Select(c => (c.NormalizedEndpoint, c.Host)));
-            endpoint = CallAnalytics.CanonicalOf(map, call);
-            samples = calls.Where(c => StringComparer.OrdinalIgnoreCase.Equals(CallAnalytics.CanonicalOf(map, c), endpoint))
+            var site = sites[call];
+            endpoint = site.Endpoint;
+            // Unsaved calls still contribute durations. A stored span with conflicting
+            // operation metadata cannot represent this call, even at the same endpoint.
+            var operation = SpanOperation.Of(selected);
+            samples = calls.Where(c => sites[c] == site)
                 .Select(c => new Sample(c.DurationMs, c.Error != null, c.TraceId, c.SpanId)).ToList();
+            var candidates = samples.Select(s => (s.Trace, s.Span)).ToHashSet();
+            foreach (var span in spans)
+                if (candidates.Contains((span.TraceId, span.SpanId)) && SpanOperation.Of(span) != operation)
+                    candidates.Remove((span.TraceId, span.SpanId));
+            samples.RemoveAll(s => !candidates.Contains((s.Trace, s.Span)));
         }
         else
         {
             endpoint = Operation(selected.Name, selected.Attributes);
-            var destination = Destination(selected.Attributes);
-            samples = spans.Where(s => s.Service == selected.Service && s.Kind == selected.Kind &&
-                    Operation(s.Name, s.Attributes) == endpoint && Destination(s.Attributes) == destination)
+            samples = SpanPaths.Matching(selected, spans, sites, fetches)
                 .Select(s => new Sample(s.DurationMs, s.IsError, s.TraceId, s.SpanId)).ToList();
         }
 
+        if (samples.Count == 0) return null;
         // Match the Calls page's successful-call baseline and all-failed fallback.
         var failuresOnly = samples.All(s => s.Failed);
         if (!failuresOnly) samples.RemoveAll(s => s.Failed);
@@ -80,10 +88,10 @@ public sealed record TracePercentiles(string Endpoint, bool SavedSpansOnly, int 
         Uri.TryCreate(tags?.GetValueOrDefault("url.full") ?? tags?.GetValueOrDefault("http.url"),
             UriKind.Absolute, out var uri) ? uri : null;
 
-    private static string Destination(IReadOnlyDictionary<string, string>? tags) =>
+    internal static string Destination(IReadOnlyDictionary<string, string>? tags) =>
         RequestUri(tags)?.Authority ?? $"{tags?.GetValueOrDefault("server.address")}:{tags?.GetValueOrDefault("server.port")}";
 
-    private static string Operation(string name, IReadOnlyDictionary<string, string>? tags)
+    internal static string Operation(string name, IReadOnlyDictionary<string, string>? tags)
     {
         var method = tags?.GetValueOrDefault("http.request.method") ?? tags?.GetValueOrDefault("http.method");
         if (method == null) return name;

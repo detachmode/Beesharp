@@ -144,4 +144,6 @@ What follows from it: limits, things to keep in mind, follow-up work.
 | [0104](0104-trace-context.md) | Scenario and timing context in the trace browser | Implemented |
 | [0105](0105-burst-window.md) | Scenario chart burst grouping and window boundaries | Implemented |
 | [0106](0106-paired-spans.md) | Paired original and percentile spans on one time axis | Implemented |
+| [0107](0107-compact-trace-comparison.md) | Compact percentile controls and duration changes in the waterfall | Implemented |
+| [0108](0108-trace-matching.md) | Match calls and span paths for percentiles and hotspots, inspect in place | Implemented |
 | [0109](0109-shared-icons.md) | Shared icons for navigation, controls and run states | Implemented |

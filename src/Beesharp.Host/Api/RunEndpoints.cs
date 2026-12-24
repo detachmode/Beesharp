@@ -240,9 +240,8 @@ public static class RunEndpoints
             var fetches = await storage.GetTraceFetchesAsync(runId, ct);
             var fetch = fetches.FirstOrDefault(f => f.TraceId == traceId && f.Status == TraceFetchStatus.Found);
             if (fetch is null) return Results.NotFound();
-            var bee = await storage.GetBeeDetailAsync(runId, fetch.Sequence, ct);
-            var calls = bee?.Calls.Any(c => c.SpanId == spanId) == true
-                ? await storage.GetCallFactsAsync(runId, ct) : [];
+            // Downstream spans also need their enclosing call's scenario entry and step.
+            var calls = await storage.GetCallFactsAsync(runId, ct);
             var spans = await storage.GetTraceSpansAsync(runId, null, ct);
             return TracePercentiles.Build(traceId, spanId, calls, spans, fetches) is { } result
                 ? Results.Ok(result) : Results.NotFound();

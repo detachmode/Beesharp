@@ -11,6 +11,7 @@
     <div class="tx-col-main">
         <div class="tx-summary">
             <div class="tx-pop-head">
+                @if (SourceLabel != null) { <b>@SourceLabel</b> }
                 <strong style="color:@ServiceColor">@Span.Service</strong>
                 @if (!string.IsNullOrEmpty(Span.Kind)) { <span>@Span.Kind</span> }
                 @if (Span.HttpStatus is { } status) { <span class="@(status >= 400 ? "tx-failed" : "")">HTTP @status</span> }
@@ -86,6 +87,7 @@ else
 @code {
     [Parameter, EditorRequired] public TraceSpanViewDto Span { get; set; } = default!;
     [Parameter, EditorRequired] public string ServiceColor { get; set; } = "";
+    [Parameter] public string? SourceLabel { get; set; }
     [Parameter] public RenderFragment? ChildContent { get; set; }
     [Parameter] public bool Pinned { get; set; }
     [Parameter] public EventCallback Close { get; set; }

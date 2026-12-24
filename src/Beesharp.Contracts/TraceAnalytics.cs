@@ -382,7 +382,7 @@ public static class TraceAnalytics
     // Hotspots
     // ---------------------------------------------------------------------------------------------------------------------------------
 
-    private readonly record struct SpanKey(string Service, string Name);
+    private readonly record struct SpanKey(CallSite Site, int Path, string Service, string Name);
 
     private sealed class CallProfile
     {
@@ -395,7 +395,7 @@ public static class TraceAnalytics
     }
 
     /// <summary>
-    /// For each endpoint: of the slow calls that have a fetched trace, the span (service + name) with the largest self time per call, how many slow calls each
+    /// For each endpoint: of the slow calls that have a fetched trace, the span (operation and parent path within a recorded call) with the largest self time per call, how many slow calls each
     /// span explains, its typical self time and share of the call, example trace IDs, compared with the same span in the endpoint's typical calls.
     /// A call's spans are those below its own span (the child spans of the call's span ID, so it works whether or not Beesharp's own spans were exported);
     /// time no service span covers becomes the pseudo span <see cref="OutsideService"/>.
@@ -423,13 +423,15 @@ public static class TraceAnalytics
         foreach (var group in spans.GroupBy(s => s.TraceId, StringComparer.Ordinal))
             traces[group.Key] = Index(group);
 
+        var sites = CallSite.Index(calls);
+        var paths = new SpanPaths();
         var profiles = new List<CallProfile>();
         foreach (var cc in classified)
         {
             var c = cc.Call;
             if (c.Error is not null || string.IsNullOrEmpty(c.TraceId) || string.IsNullOrEmpty(c.SpanId) || c.DurationMs <= 0) continue;
             if (!traces.TryGetValue(c.TraceId, out var index)) continue;
-            profiles.Add(Profile(cc, index));
+            profiles.Add(Profile(cc, index, sites[c], paths));
         }
 
         var summaries = CallAnalytics.BuildEndpoints(calls).Endpoints
@@ -477,27 +479,29 @@ public static class TraceAnalytics
         return new HotspotsResultDto(runId, coverage, ordered.Count, ordered.Take(limit).ToList(), hint);
     }
 
-    private static CallProfile Profile(CallAnalytics.ClassifiedCall cc, TraceIndex index)
+    private static CallProfile Profile(CallAnalytics.ClassifiedCall cc, TraceIndex index, CallSite site, SpanPaths paths)
     {
         var call = cc.Call;
         var roots = index.ByParent.TryGetValue(call.SpanId!, out var below) ? below : [];
         var self = new Dictionary<SpanKey, double>();
         var example = new Dictionary<SpanKey, (TraceSpanDto Span, double Self)>();
-        var stack = new Stack<Node>(roots.AsEnumerable().Reverse());
+        var stack = new Stack<(Node Node, int Parent)>(roots.Select(r => (r, 0)));
         var seen = new HashSet<Node>();
         while (stack.Count > 0)
         {
-            var node = stack.Pop();
+            var (node, parent) = stack.Pop();
             if (!seen.Add(node)) continue;
-            var key = new SpanKey(node.Span.Service, node.Span.Name);
+            // Keep repeated operations under the same parent together (N+1 queries).
+            var op = SpanOperation.Of(node.Span);
+            var key = new SpanKey(site, paths.Child(parent, op), op.Service, op.Name);
             self[key] = self.GetValueOrDefault(key) + node.SelfMs;
             if (!example.TryGetValue(key, out var best) || node.SelfMs > best.Self) example[key] = (node.Span, node.SelfMs);
-            foreach (var child in node.Children) stack.Push(child);
+            foreach (var child in node.Children) stack.Push((child, key.Path));
         }
 
         var covered = roots.Count == 0 ? 0 : UnionMs(roots.Select(r => (r.Span.StartUnixNanos, r.Span.EndUnixNanos)), long.MinValue, long.MaxValue);
         var outside = Math.Max(0, call.DurationMs - Math.Min(call.DurationMs, covered));
-        var outsideKey = new SpanKey(OutsideService, OutsideName);
+        var outsideKey = new SpanKey(site, 0, OutsideService, OutsideName);
         if (outside > 0) self[outsideKey] = outside;
 
         var top = self.OrderByDescending(kv => kv.Value).ThenBy(kv => kv.Key.Service, StringComparer.Ordinal).ThenBy(kv => kv.Key.Name, StringComparer.Ordinal).First();
@@ -514,14 +518,23 @@ public static class TraceAnalytics
     private static IReadOnlyList<HotspotDto> Aggregate(List<CallProfile> analysed, List<CallProfile>? baseline, int top)
     {
         var result = new List<HotspotDto>();
-        foreach (var byKey in analysed.GroupBy(p => p.Top))
+        var groups = analysed.ToLookup(p => p.Top);
+        var baselines = new Dictionary<SpanKey, List<double>>();
+        if (baseline != null)
+            foreach (var profile in baseline)
+                foreach (var (key, ms) in profile.SelfByKey)
+                {
+                    if (!groups.Contains(key)) continue;
+                    if (!baselines.TryGetValue(key, out var values)) baselines[key] = values = [];
+                    values.Add(ms);
+                }
+        foreach (var byKey in groups)
         {
             var members = byKey.ToList();
             var selfs = members.Select(p => p.TopSelfMs).ToList();
             var shares = members.Select(p => p.TopSelfMs / p.DurationMs).ToList();
-            double? baselineMs = baseline is { Count: > 0 }
-                ? Median(baseline.Select(p => p.SelfByKey.GetValueOrDefault(byKey.Key)).ToList())
-                : null;
+            var comparable = baselines.GetValueOrDefault(byKey.Key);
+            double? baselineMs = comparable is { Count: > 0 } ? Median(comparable) : null;
             var slowestFirst = members.OrderByDescending(p => p.TopSelfMs).ToList();
             var exampleSpan = slowestFirst.Select(p => p.ExampleByKey.GetValueOrDefault(byKey.Key)).FirstOrDefault(s => s is not null);
             var medianSelf = Median(selfs);
@@ -536,7 +549,14 @@ public static class TraceAnalytics
                 baselineMs is > 0 ? medianSelf / baselineMs : null,
                 slowestFirst.Select(p => p.Classified.Call.TraceId!).Distinct(StringComparer.Ordinal).Take(3).ToList(),
                 exampleSpan?.Attributes is { Count: > 0 } attrs ? KeyAttributes(attrs) is { Count: > 0 } key ? key : null : null,
-                byKey.Key.Service == OutsideService));
+                byKey.Key.Service == OutsideService)
+            {
+                Entry = byKey.Key.Site.Entry,
+                Step = byKey.Key.Site.Step,
+                Rep = byKey.Key.Site.Rep,
+                Visit = byKey.Key.Site.Visit,
+                BaselineCount = comparable?.Count ?? 0
+            });
         }
 
         return result

@@ -5,13 +5,17 @@
 {
     var stats = data.Distribution;
     <section class="tx-bench" aria-label="Endpoint percentiles">
-        <div class="tx-bench-title">
-            <span>Compare @stats.Endpoint · @Format.Num(stats.Count) @(stats.FailuresOnly ? "failed" : "successful") @(stats.SavedSpansOnly ? "saved spans" : "calls")</span>
-            @if (data.Target != null)
-            {
-                <button type="button" @onclick="() => Jump.InvokeAsync(data with { Target = null })"><AppIcon Name="back" Size="14" /> Original B@(data.OriginalBee)</button>
-            }
-        </div>
+        @if (data.Target is { } target)
+        {
+            <button type="button" class="btn ghost small tx-back-btn" @onclick="() => Jump.InvokeAsync(data with { Target = null })"><AppIcon Name="back" Size="14" /> Original B@(data.OriginalBee)</button>
+            <span class="tx-example-key" title="Striped bars show the saved percentile example">P@(target.Rank) · B@(Bee)</span>
+        }
+        else
+        {
+            <div class="tx-bench-title">
+                <span>Compare @stats.Endpoint · @Format.Num(stats.Count) @(stats.FailuresOnly ? "failed" : "successful") @(stats.SavedSpansOnly ? "saved spans" : "calls")</span>
+            </div>
+        }
         <div class="tx-ranks">
             @foreach (var point in stats.Points)
             {
@@ -23,9 +27,9 @@
                         aria-pressed="@Aria.Bool(data.Target?.Rank == point.Rank)"
                         title="@(match == null ? "No saved example" : $"B{match.Sequence + 1} · {Ms(match.DurationMs)}")"
                         @onclick="() => Jump.InvokeAsync(data with { Target = original ? null : point })">
-                    <span>P@(point.Rank)</span>@if (point.Rank == 50) { <text> median</text> }
+                    <span>P@(point.Rank)</span>@if (data.Target == null && point.Rank == 50) { <text> median</text> }
                     <b>@Ms(point.DurationMs)</b>
-                    @if (match != null) { <small>@(current ? "Selected" : $"Open B{match.Sequence + 1}")</small> }
+                    @if (data.Target == null && match != null) { <small>@(current ? "Selected" : $"Open B{match.Sequence + 1}")</small> }
                     @if (approximate) { <small>≈ @Ms(match!.DurationMs)</small> }
                     else if (match == null) { <small>No trace</small> }
                 </button>
@@ -34,29 +38,6 @@
         @if (stats.Points.Any(p => p.Example is { } e && Math.Abs(e.DurationMs - p.DurationMs) >= .005))
         {
             <small class="muted">≈ Closest saved call to the percentile</small>
-        }
-        @if (data.Target != null)
-        {
-            <table aria-label="Compare span durations">
-                <thead><tr><th>Span (ms)</th><th>Original B@(data.OriginalBee)</th><th>P@(data.Target.Rank) B@(Bee)</th><th>Change</th></tr></thead>
-                <tbody>
-                    @foreach (var row in Aligned)
-                    {
-                        var s = (row.Original ?? row.Example)!;
-                        var delta = row.Example?.DurationMs - row.Original?.DurationMs;
-                        <tr>
-                            <td title="@s.Service">@if (s.Service != Span.Service) { <small>@s.Service</small> }@TracePercentiles.Operation(s)</td>
-                            <td>@DurationLink(data.OriginalBee, row.Original)</td>
-                            <td>@DurationLink(Bee, row.Example)</td>
-                            <td>@(delta?.ToString("+0.##;-0.##;0") ?? "—")</td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-            @if (Aligned.Any(r => r.Original == null || r.Example == null))
-            {
-                <small class="muted">— No matching span</small>
-            }
         }
     </section>
 }
@@ -75,17 +56,8 @@ else if (message != null)
 
     private readonly CancellationTokenSource lifetime = new();
     private SpanComparison? comparison;
-    [Parameter] public IReadOnlyList<SpanComparison.Row> Aligned { get; set; } = [];
     private string? message;
     private static string Ms(double n) => $"{n:0.##} ms";
-    private RenderFragment DurationLink(int bee, TraceSpanViewDto? span) => @<text>
-        @if (span is null) { <span>—</span> }
-        else
-        {
-            <a href="@TraceLink.Href(Trace.RunId, bee, span.SpanId, span.SpanId)" title="Open @span.Name in B@(bee)">@span.DurationMs.ToString("0.##")</a>
-        }
-    </text>;
-
     protected override async Task OnInitializedAsync()
     {
         comparison = Previous;
@@ -97,7 +69,7 @@ else if (message != null)
             var path = $"api/runs/{Uri.EscapeDataString(Trace.RunId)}/traces/{Uri.EscapeDataString(Trace.TraceId)}/spans/{Uri.EscapeDataString(Span.SpanId)}/percentiles";
             var distribution = await Http.GetFromJsonAsync<TracePercentiles>(path, lifetime.Token);
             if (distribution != null)
-                comparison = new(distribution, Bee, Branch, SpanComparison.Branch(Trace.Spans, Span));
+                comparison = new(distribution, Bee, Branch, SpanComparison.Branch(Trace.Spans, Span), Trace.TraceId);
         }
         catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
         catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)

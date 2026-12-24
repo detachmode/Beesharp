@@ -14,6 +14,18 @@ try {
         await page.goto(base + '/traces?run=' + encodeURIComponent(run) + '&bee=' + (process.env.BEE ?? 1));
         const rows = page.locator('.tx-row.tx-item');
         await rows.nth(1).waitFor();
+        const scenarios = page.getByRole('combobox', { name: 'Scenario', exact: true });
+        const entries = page.locator('.tx-entry');
+        const labels = await entries.locator('.tx-scenario').allTextContents();
+        if (new Set(labels).size > 1) {
+            const label = labels.find(Boolean);
+            await scenarios.selectOption({ label });
+            const expected = labels.filter(value => value === label);
+            assert.deepEqual(await entries.locator('.tx-scenario').allTextContents(), expected);
+            assert.equal(await page.locator('.tx-chips button').first().locator('b').innerText(), String(expected.length));
+            await scenarios.selectOption({ label: 'All scenarios' });
+            assert.equal(await entries.count(), labels.length);
+        }
         const count = await rows.count();
         const row = rows.nth(1);
         const waterfall = page.locator('.tx-list');

@@ -282,7 +282,7 @@ public class TraceAnalyticsTests
         var nPlusOne = endpoint.Hotspots.Single(h => h.Name == "SELECT item");
         Assert.Equal(1, nPlusOne.Explains);
         Assert.Equal(300, nPlusOne.MedianSelfMs, 3);    // summed over the call
-        Assert.Equal(0, nPlusOne.BaselineSelfMs!.Value);  // typical calls have no such query at all
+        Assert.Null(nPlusOne.BaselineSelfMs);  // typical calls have no such query at all
         Assert.Null(nPlusOne.Factor);
 
         Assert.Equal("traces: 14 of 14 found", result.Coverage.Line);
@@ -363,5 +363,24 @@ public class TraceAnalyticsTests
             [new TraceFetchDto(Id32(1), 0, TraceFetchStatus.NotFound, TraceFetchReasons.NotInStore, 0, 2, [], null)], new HotspotsQuery());
         Assert.Empty(allMissing.Endpoints);
         Assert.Contains("None of the selected traces was found", allMissing.Note);
+    }
+
+    [Fact]
+    public void Hotspot_baselines_require_the_same_call_and_parent_operation()
+    {
+        var w = new World();
+        for (var i = 0; i < 10; i++)
+        {
+            w.Call("GET /items", 40, ServerWithDb("query", i == 0 ? 30 : 10, 38));
+            if (i is 1 or 2) w.Calls[^1] = w.Calls[^1] with { Entry = 2 };
+            if (i is 3 or 4) w.Calls[^1] = w.Calls[^1] with { Step = 2 };
+            if (i is 5 or 6) w.Calls[^1] = w.Calls[^1] with { Rep = 2 };
+            if (i >= 7) w.Spans[^2] = w.Spans[^2] with { Name = "another parent" };
+        }
+        w.Call("GET /items", 400, ServerWithDb("query", 380, 398));
+        var result = TraceAnalytics.BuildHotspots("run", w.Calls, w.Spans, w.Fetches, new());
+        var hotspot = Assert.Single(Assert.Single(result.Endpoints).Hotspots);
+        Assert.Equal(1, hotspot.BaselineCount);
+        Assert.Equal(30, hotspot.BaselineSelfMs);
     }
 }

@@ -278,7 +278,7 @@ public sealed record HotspotsQuery(string? Endpoint = null, bool SlowOnly = fals
 /// <param name="ExplainsShare">That count as a fraction (0 to 1) of the analysed calls.</param>
 /// <param name="MedianSelfMs">Typical duration: the median self time of the span in the calls it explains.</param>
 /// <param name="MedianShare">The median share (0 to 1) of the call's duration that self time was.</param>
-/// <param name="BaselineSelfMs">The median self time of the same span in the endpoint's typical calls (0 when typical calls do not have it); <see langword="null"/> without a baseline.</param>
+/// <param name="BaselineSelfMs">The median self time of the same span in the endpoint's typical calls; <see langword="null"/> without a baseline.</param>
 /// <param name="Factor">How many times <see cref="MedianSelfMs"/> exceeds <see cref="BaselineSelfMs"/>; <see langword="null"/> without a usable baseline.</param>
 /// <param name="ExampleTraceIds">Trace IDs of the slowest examples, to look at with <c>runs trace</c>.</param>
 /// <param name="ExampleAttributes">Key attributes of an example span (e.g. <c>db.query.text</c>).</param>
@@ -294,7 +294,19 @@ public sealed record HotspotDto(
     double? Factor,
     IReadOnlyList<string> ExampleTraceIds,
     IReadOnlyDictionary<string, string>? ExampleAttributes,
-    bool IsOutside = false);
+    bool IsOutside = false)
+{
+    /// <summary>Zero-based scenario entry.</summary>
+    public int? Entry { get; init; }
+    /// <summary>Zero-based step.</summary>
+    public int? Step { get; init; }
+    /// <summary>Zero-based step repetition.</summary>
+    public int? Rep { get; init; }
+    /// <summary>Zero-based occurrence of the call within the step visit.</summary>
+    public int? Visit { get; init; }
+    /// <summary>Number of typical calls with a matching operation.</summary>
+    public int BaselineCount { get; init; }
+}
 
 /// <summary>The hotspots of one endpoint.</summary>
 /// <param name="Endpoint">The normalized endpoint (e.g. <c>GET /products/{id}</c>).</param>

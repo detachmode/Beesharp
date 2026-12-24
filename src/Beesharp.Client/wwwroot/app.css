@@ -1718,7 +1718,7 @@ button.step-now.bad:hover { text-decoration: underline; text-underline-offset: 3
 .bp-hint { margin: 1.2rem; }
 .bp-head { background: var(--panel); flex: none; padding: .95rem 1.1rem 0; display: flex; flex-direction: column; gap: .3rem; }
 .bp-top { display: flex; align-items: center; gap: .5rem; }
-.bp-title { display: inline-flex; align-items: baseline; gap: .55rem; font-size: 1rem; min-width: 0; }
+.bp-title { display: inline-flex; align-items: center; gap: .55rem; font-size: 1rem; min-width: 0; }
 .bp-title .achip { font-size: 1rem; }
 .bp-state { font-size: .95rem; font-weight: 600; }
 .bp-state.run { color: var(--running); } .bp-state.good { color: var(--good); }
@@ -3508,6 +3508,7 @@ html.phone .cmp-y-head, html.phone .cmp-y-cell { max-width: 145px; }
 .tx-rail { display:flex; flex-direction:column; border-right:1px solid var(--border); background:var(--bg); overflow:hidden }
 .tx-rail-head { flex:none; display:flex; flex-direction:column; gap:.5rem; padding:.6rem .75rem; border-bottom:1px solid var(--border) }
 .tx-run-field { width:100% }
+.tx-run-field > span { flex:0 0 3.6rem }
 .tx-run-field select { flex:1; min-width:0; max-width:none }
 .tx-rail-meta { display:flex; align-items:center; justify-content:space-between; gap:.35rem; flex-wrap:wrap }
 .tx-chips { display:flex; flex-wrap:wrap; gap:.28rem }
@@ -3585,19 +3586,28 @@ html.phone .cmp-y-head, html.phone .cmp-y-cell { max-width: 145px; }
 .tx-axis { display:flex; justify-content:space-between; color:var(--muted) }
 .tx-track { position:relative; height:1.15rem; background:repeating-linear-gradient(90deg,var(--border) 0 1px,transparent 1px 25%) }
 .tx-track i { position:absolute; background:var(--t); min-width:3px; border-radius:2px; top:4px; height:10px }
-/* The lane labels occupy the end of the service column, keeping both tracks on the header axis. */
-.tx-pair { row-gap:0; padding-block:.2rem }
-.tx-pair .tx-name, .tx-pair .tx-service { grid-row:1 / 3 }
-.tx-pair .tx-service { margin-right:3.3rem }
-.tx-lane { display:grid; grid-template-columns:subgrid; grid-column:3 / -1; align-items:center; position:relative; min-height:1.55rem; text-decoration:none; color:inherit; font-variant-numeric:tabular-nums }
-.tx-lane small { position:absolute; right:100%; margin-right:.6rem; font-size:.71rem; color:var(--title) }
-.tx-lane:last-child small { color:var(--inspect) }
-.tx-lane:last-child i { opacity:.78; background:repeating-linear-gradient(120deg,transparent 0 3px,#0004 3px 5px),var(--t) }
-a.tx-lane:hover, a.tx-lane:focus-visible { background:var(--panel2) }
+.tx-pair { row-gap:0; padding-block:.25rem }
+.tx-pair .tx-name, .tx-pair .tx-service, .tx-change { grid-row:1 / 3 }
+.tx-change { grid-column:5; text-align:right; color:var(--title); font-weight:550 }
+.tx-lane { display:grid; grid-template-columns:subgrid; grid-column:3 / 5; align-items:center; min-height:1.55rem; text-decoration:none; color:inherit }
+.tx-lane:last-child i { background:repeating-linear-gradient(120deg,transparent 0 3px,#0005 3px 5px),var(--t) }
+button.tx-lane { padding:0; border:0; background:none; font:inherit; cursor:pointer }
+button.tx-lane:hover, button.tx-lane:focus-visible { background:var(--panel2) }
+button.tx-lane[aria-pressed=true] { outline:1px solid var(--inspect); outline-offset:-1px; border-radius:4px }
+.tx-controls .tx-bench { flex:1; display:flex; flex-wrap:wrap; align-items:center; gap:.45rem .8rem }
+.tx-controls .tx-ranks { margin-left:auto }
+.tx-controls .tx-ranks button { padding:.35rem .65rem }
+.tx-example-key { display:inline-flex; align-items:center; gap:.35rem; color:var(--title); white-space:nowrap }
+.tx-example-key::before { content:""; width:1.4rem; height:.6rem; border-radius:2px; background:repeating-linear-gradient(120deg,transparent 0 3px,#0005 3px 5px),var(--muted) }
 @container trace (max-width:48rem) {
     .tx-lane { grid-column:2 / -1; min-height:1.85rem }
-    .tx-pair .tx-name { margin-right:2.6rem; padding-left:min(10%, calc(var(--depth) * 5px)) }
-    .tx-lane small { margin-right:.3rem; font-size:.66rem }
+    .tx-pair .tx-name { grid-row:1; align-self:end; padding-left:min(10%, calc(var(--depth) * 5px)) }
+    .tx-change { grid-area:2 / 1; align-self:start; text-align:left; color:var(--muted); font-size:.72rem }
+    .tx-controls .tx-ranks { flex:1 1 18rem }
+    .tx-controls .tx-ranks button { padding:.35rem .15rem }
+}
+@media (max-width:900px) {
+    .tx.comparing:not(.has-pin) .tx-list { max-height:none }
 }
 .tx-track i.has-slow { box-shadow:inset 0 0 0 1.5px var(--slow), 0 0 0 1px rgba(251,191,36,.35); background:color-mix(in srgb, var(--slow) 26%, var(--t)) }
 .tx-track i.has-fail { box-shadow:inset 0 0 0 1.5px var(--failed), 0 0 0 1px rgba(240,82,82,.4); background:color-mix(in srgb, var(--failed) 28%, var(--t)) }
@@ -3633,9 +3643,11 @@ a.tx-lane:hover, a.tx-lane:focus-visible { background:var(--panel2) }
 .tx-pop-actions { gap:.2rem 1rem; font-size:.78rem }
 .tx-attributes,.tx-ids { min-width:0; border-top:1px solid var(--border); padding-top:.65rem }
 .tx-col-side > .tx-ids:first-child { border-top:0; padding-top:0 }
+.tx.comparing .tx-col-side { padding-right:1.75rem }
+.tx.comparing .tx-pop-head { flex-wrap:wrap }
 .tx-pinned h3 { font-size:.8rem; font-weight:550; margin:0 0 .5rem; color:var(--title) }
-.tx-pop-actions button,.tx-bench-title button { color:var(--inspect); background:none; border:0; padding:0; min-height:1.8rem; cursor:pointer }
-.tx-pinned :is(.tx-pop-actions button,.tx-bench-title button):hover { text-decoration:underline }
+.tx-pop-actions button { color:var(--inspect); background:none; border:0; padding:0; min-height:1.8rem; cursor:pointer }
+.tx-pinned .tx-pop-actions button:hover { text-decoration:underline }
 .tx-pop-attrs { display:grid; grid-template-columns:fit-content(48%) minmax(0,1fr); gap:.32rem 1rem; margin:0; font-size:.78rem; overflow-wrap:anywhere }
 .tx-id { font-size:.78rem }
 .tx-pop-attrs dt,.tx-id { color:var(--muted) }
@@ -3651,16 +3663,6 @@ a.tx-lane:hover, a.tx-lane:focus-visible { background:var(--panel2) }
 .tx-ranks button:disabled { cursor:default }
 .tx-ranks button:disabled b { color:var(--text) }
 .tx-ranks button[aria-pressed=true] { box-shadow:inset 0 -2px var(--inspect); color:var(--title); border-color:rgba(110,168,254,.4) }
-.tx-bench table { width:100%; table-layout:fixed; border-collapse:collapse; text-align:right; font-size:.75rem }
-.tx-bench :is(td,th) { padding:.24rem .12rem; border-bottom:1px solid var(--border); width:20% }
-.tx-bench tr:last-child td { border-bottom:0 }
-.tx-bench :is(td,th):first-child { text-align:left; width:40% }
-.tx-bench td a { display:block; padding:.25rem 0; color:var(--inspect); text-decoration:none }
-.tx-bench td a:hover { text-decoration:underline }
-.tx-bench td small { display:block; font-size:.68rem; color:var(--muted) }
-.tx-bench th { color:var(--muted); font-weight:500 }
-.tx-bench tbody tr:first-child { color:var(--title); font-weight:600 }
-
 @container trace (max-width:48rem) {
     .tx-pinned { grid-template-columns:minmax(0,1fr); padding:.75rem .85rem 1rem }
     .tx-pinned .tx-pop-head, .tx-pinned .tx-pop-name { padding-right:2.5rem }
